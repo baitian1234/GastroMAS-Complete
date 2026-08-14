@@ -1,0 +1,25 @@
+{
+  "pages": [
+    "pages/home/index",
+    "pages/account-login/index",
+    "pages/patient-account/index",
+    "pages/patient-welcome/index",
+    "pages/patient-triage/index",
+    "pages/patient-review/index",
+    "pages/patient-result/index",
+    "pages/doctor-queue/index",
+    "pages/doctor-intake/index",
+    "pages/doctor-consultation/index",
+    "pages/doctor-result/index"
+  ],
+  "window": {
+    "backgroundColor": "#F7FAFD",
+    "backgroundTextStyle": "dark",
+    "navigationBarBackgroundColor": "#1677C9",
+    "navigationBarTextStyle": "white",
+    "navigationBarTitleText": "GastroMAS"
+  },
+  "style": "v2",
+  "sitemapLocation": "sitemap.json",
+  "lazyCodeLoading": "requiredComponents"
+}

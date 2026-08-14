@@ -1,0 +1,70 @@
+# macOS and editor state
+.DS_Store
+.idea/
+.vscode/
+.worktrees/
+.superpowers/
+.playwright-cli/
+
+# Secrets and deployment-local configuration
+**/.env
+**/.env.*
+!**/.env.example
+**/project.private.config.json
+*.pem
+*.key
+
+# Python, Node, browser and build state
+**/.venv/
+**/__pycache__/
+**/.pytest_cache/
+**/*.pyc
+**/*.egg-info/
+**/node_modules/
+**/miniprogram_npm/
+**/dist/
+**/dist-ssr/
+**/coverage/
+**/test-results/
+**/playwright-report/
+**/blob-report/
+*.log
+*.tsbuildinfo
+
+# Runtime databases and state
+app/backend/var/
+*.sqlite
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm
+*.db
+
+# Source, clinical and benchmark data
+data/
+data 2/
+app/backend/data/
+research/data/
+research/experiments/data/
+research/experiments/runs/
+**/病例/
+**/病例*/
+*.jsonl
+*.csv
+*.tsv
+*.xls
+*.xlsx
+*.doc
+*.docx
+
+# Generated KG, retrieval and GraphRAG artifacts
+research/kg/local/
+research/kg/local_pediatric_merged/
+research/kg/pediatric_surgery_extension/
+research/kg/neo4j/
+research/graphrag/input/
+research/graphrag/output/
+research/graphrag/cache/
+research/graphrag/logs/
+research/graphrag_smoke/
+*.lance
+*.npy

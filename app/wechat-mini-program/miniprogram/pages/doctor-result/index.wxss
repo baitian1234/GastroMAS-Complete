@@ -1,0 +1,141 @@
+.doctor-result__copy {
+  color: #1677c9 !important;
+}
+
+.doctor-result__completed {
+  border-left: 5rpx solid #36b37e;
+  padding-left: 14rpx;
+  color: #237a57;
+}
+
+.doctor-result__document {
+  padding: 48rpx 40rpx calc(76rpx + env(safe-area-inset-bottom));
+}
+
+.doctor-result__identity {
+  margin-top: 24rpx;
+  color: #666666;
+  font-size: 24rpx;
+}
+
+.result-section {
+  padding: 50rpx 0;
+  border-bottom: 1rpx solid #e2e8f0;
+}
+
+.result-section__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.result-section__head button {
+  min-width: 88rpx;
+  min-height: 88rpx;
+  color: #1677c9;
+  font-size: 24rpx;
+  text-decoration: underline;
+  text-underline-offset: 8rpx;
+}
+
+.result-section__content {
+  color: #333333;
+  font-size: 29rpx;
+  line-height: 1.85;
+  white-space: pre-wrap;
+}
+
+.result-section__content--large {
+  font-family: "Songti SC", STSong, serif;
+  font-size: 34rpx;
+}
+
+.revision-editor {
+  margin-top: 40rpx;
+  padding: 34rpx 30rpx;
+  border-left: 6rpx solid #1677c9;
+  background: #eaf4fc;
+}
+
+.revision-editor__title {
+  font-family: "Songti SC", STSong, serif;
+  font-size: 32rpx;
+  font-weight: 600;
+}
+
+.revision-editor textarea {
+  width: 100%;
+  min-height: 170rpx;
+  margin-top: 24rpx;
+  padding: 20rpx 0;
+  border-bottom: 3rpx solid #333333;
+  font-size: 29rpx;
+  line-height: 1.7;
+}
+
+.revision-editor__actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 18rpx;
+  margin-top: 24rpx;
+}
+
+.revision-editor__actions button {
+  min-height: 88rpx;
+  border-bottom: 2rpx solid #333333;
+  font-size: 26rpx;
+}
+
+.revision-editor__actions button:last-child {
+  border: 0;
+  background: #1677c9;
+  color: #fff;
+}
+
+.revision-history__empty {
+  color: #666666;
+  font-size: 24rpx;
+}
+
+.revision-row {
+  padding: 28rpx 0;
+  border-top: 1rpx solid #e2e8f0;
+}
+
+.revision-row__meta {
+  display: flex;
+  justify-content: space-between;
+  color: #666666;
+  font-size: 21rpx;
+}
+
+.revision-row__change {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 36rpx minmax(0, 1fr);
+  gap: 12rpx;
+  margin-top: 18rpx;
+  font-size: 25rpx;
+  line-height: 1.65;
+}
+
+.revision-row__old {
+  color: #666666;
+  text-decoration: line-through;
+}
+
+.revision-row__arrow {
+  color: #1677c9;
+  text-align: center;
+}
+
+.doctor-result__finish {
+  margin-top: 52rpx;
+}
+
+.doctor-result__loading {
+  display: flex;
+  min-height: 70vh;
+  align-items: center;
+  justify-content: center;
+  color: #666666;
+}

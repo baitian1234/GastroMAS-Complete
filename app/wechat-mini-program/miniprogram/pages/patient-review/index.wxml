@@ -1,0 +1,35 @@
+<view class="page review page-enter">
+  <view class="brandline">
+    <text class="brandline__name">GastroMAS</text>
+    <text>确认回答</text>
+  </view>
+
+  <view class="shell shell--narrow review__body">
+    <text class="eyebrow">提交前，再看一遍</text>
+    <view class="display-title display-title--compact">这些信息准确吗？</view>
+    <view class="lead">医生会先看到整理后的重点。任何一项都可以返回修改。</view>
+
+    <view wx:if="{{ready}}" class="review-list">
+      <view wx:for="{{rows}}" wx:key="id" class="review-row">
+        <view class="review-row__copy">
+          <view class="review-row__label">{{item.label}}</view>
+          <view class="review-row__value {{item.empty ? 'is-empty' : ''}}">{{item.value}}</view>
+        </view>
+        <button class="review-row__edit" data-step="{{item.index}}" bindtap="editAnswer">修改</button>
+      </view>
+    </view>
+
+    <view wx:if="{{error}}" class="review__error">
+      <ui-notice tone="risk" title="还没有生成成功">{{error}}，你的回答已经保留。</ui-notice>
+    </view>
+
+    <ui-notice wx:if="{{ready && !canSubmit}}" tone="warning" title="还有必答信息未完成">请先补齐标记为必答的项目，再提交导诊。</ui-notice>
+
+    <button
+      class="primary-button review__submit"
+      loading="{{busy}}"
+      disabled="{{busy || !ready || !canSubmit}}"
+      bindtap="submit"
+    >{{submitLabel}}</button>
+  </view>
+</view>

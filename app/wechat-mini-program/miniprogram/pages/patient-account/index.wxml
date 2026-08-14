@@ -1,0 +1,26 @@
+<view class="page patient-account page-enter">
+  <view wx:if="{{loading}}" class="account-loading">正在读取导诊档案…</view>
+  <block wx:else>
+    <view class="account-greeting"><view class="account-heading"><text class="eyebrow">患者导诊</text><button class="settings-link" bindtap="openSettings">个人资料</button></view><view class="display-title">{{profile.displayName}}，今天哪里不舒服</view><text class="lead">系统会整理你的描述，并在分析完成后自动分配合适的医生。</text></view>
+    <view wx:if="{{editing}}" class="account-settings-panel">
+      <view class="settings-title"><text>个人资料与安全</text><button bindtap="closeSettings">收起</button></view>
+      <text class="settings-note">用户名：{{profile.username}}</text>
+      <label>姓名<input value="{{editForm.displayName}}" data-field="displayName" bindinput="updateEditField" /></label>
+      <label>手机号<input type="number" value="{{editForm.phone}}" data-field="phone" bindinput="updateEditField" /></label>
+      <label>出生日期<input value="{{editForm.birthDate}}" data-field="birthDate" bindinput="updateEditField" placeholder="YYYY-MM-DD" /></label>
+      <label>性别<picker range="{{sexOptions}}" value="{{sexIndex}}" bindchange="changeSex"><view class="picker-field">{{sexOptions[sexIndex]}}</view></picker></label>
+      <label>紧急联系人<input value="{{editForm.emergencyContactName}}" data-field="emergencyContactName" bindinput="updateEditField" /></label>
+      <label>紧急联系人电话<input type="number" value="{{editForm.emergencyContactPhone}}" data-field="emergencyContactPhone" bindinput="updateEditField" /></label>
+      <button class="outline-button" loading="{{saving}}" bindtap="saveProfile">保存个人资料</button>
+      <view class="password-block"><text>修改密码</text>
+        <input password placeholder="当前密码" value="{{passwordForm.currentPassword}}" data-field="currentPassword" bindinput="updatePasswordField" />
+        <input password placeholder="新密码" value="{{passwordForm.newPassword}}" data-field="newPassword" bindinput="updatePasswordField" />
+        <input password placeholder="确认新密码" value="{{passwordForm.confirmPassword}}" data-field="confirmPassword" bindinput="updatePasswordField" />
+        <button class="outline-button" loading="{{saving}}" bindtap="changePassword">更新密码</button>
+      </view>
+    </view>
+    <button class="primary-button" loading="{{starting}}" bindtap="start">开始一次新导诊</button>
+    <view class="case-history" wx:if="{{cases.length}}"><view class="section-title">最近导诊</view><button wx:for="{{cases}}" wx:key="id" class="case-row" data-id="{{item.id}}" data-status="{{item.status}}" bindtap="openCase"><view><text>{{item.statusLabel}}</text><text class="case-department">{{item.department || '科室待分析'}}</text></view><text>›</text></button></view>
+    <button class="text-button logout" bindtap="logout">退出患者账号</button>
+  </block>
+</view>

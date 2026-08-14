@@ -1,0 +1,127 @@
+.triage {
+  min-height: 100vh;
+}
+
+.triage__body {
+  padding: 44rpx 44rpx calc(72rpx + env(safe-area-inset-bottom));
+}
+
+.progress {
+  margin-bottom: 72rpx;
+}
+
+.progress__meta {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 14rpx;
+  color: #666666;
+  font-size: 21rpx;
+}
+
+.progress__track {
+  height: 4rpx;
+  background: #e2e8f0;
+}
+
+.progress__value {
+  height: 100%;
+  background: #1677c9;
+  transition: width 220ms ease;
+}
+
+.triage__title {
+  margin-bottom: 52rpx;
+}
+
+.triage-textarea {
+  width: 100%;
+  min-height: 160rpx;
+  padding: 24rpx 0;
+  border-bottom: 4rpx solid #333333;
+  color: #333333;
+  font-size: 32rpx;
+  line-height: 1.7;
+}
+
+.triage-textarea__placeholder {
+  color: #7a8694;
+}
+
+.choice-list {
+  border-top: 1rpx solid #e2e8f0;
+}
+
+.choice-row {
+  display: grid;
+  width: 100%;
+  min-height: 106rpx;
+  grid-template-columns: 44rpx minmax(0, 1fr);
+  gap: 22rpx;
+  align-items: center;
+  padding: 18rpx 4rpx;
+  border-bottom: 1rpx solid #e2e8f0;
+  text-align: left;
+}
+
+.choice-row__control {
+  color: #7a8694;
+  font-size: 27rpx;
+}
+
+.choice-row__control--square {
+  display: flex;
+  width: 34rpx;
+  height: 34rpx;
+  align-items: center;
+  justify-content: center;
+  border: 2rpx solid #7a8694;
+  color: #fff;
+  font-size: 24rpx;
+}
+
+.choice-row.is-selected .choice-row__control {
+  color: #1677c9;
+}
+
+.choice-row.is-selected .choice-row__control--square {
+  border-color: #1677c9;
+  background: #1677c9;
+  color: #fff;
+}
+
+.choice-row__label {
+  font-size: 30rpx;
+  line-height: 1.55;
+}
+
+.choice-hint {
+  margin-top: 20rpx;
+  color: #666666;
+  font-size: 22rpx;
+  line-height: 1.6;
+}
+
+.triage__actions {
+  display: grid;
+  grid-template-columns: 150rpx minmax(0, 1fr);
+  gap: 20rpx;
+  align-items: center;
+  margin-top: 58rpx;
+}
+
+.triage__back {
+  min-height: 96rpx;
+  color: #666666;
+  font-size: 27rpx;
+  text-decoration: underline;
+  text-underline-offset: 8rpx;
+}
+
+.triage__loading {
+  display: flex;
+  min-height: 70vh;
+  align-items: center;
+  justify-content: center;
+  color: #666666;
+  font-size: 25rpx;
+}

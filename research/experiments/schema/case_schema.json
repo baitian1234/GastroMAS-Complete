@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "GastroMAS de-identified clinical case",
+  "type": "object",
+  "required": ["case_id", "case_text"],
+  "properties": {
+    "case_id": {
+      "type": "string",
+      "description": "De-identified stable case identifier."
+    },
+    "case_text": {
+      "type": "string",
+      "description": "Merged de-identified clinical narrative used as system input."
+    },
+    "patient_profile": {
+      "type": "object",
+      "description": "Optional basic profile; no direct identifiers.",
+      "properties": {
+        "age": {"type": ["number", "null"]},
+        "sex": {"type": ["string", "null"]},
+        "visit_type": {"type": ["string", "null"]},
+        "department": {"type": ["string", "null"]}
+      },
+      "additionalProperties": true
+    },
+    "sections": {
+      "type": "object",
+      "description": "Optional structured sections from the medical record.",
+      "properties": {
+        "chief_complaint": {"type": ["string", "null"]},
+        "history_present_illness": {"type": ["string", "null"]},
+        "past_history": {"type": ["string", "null"]},
+        "medication_history": {"type": ["string", "null"]},
+        "exam_or_labs": {"type": ["string", "null"]},
+        "doctor_diagnosis": {"type": ["string", "null"]},
+        "doctor_plan": {"type": ["string", "null"]}
+      },
+      "additionalProperties": true
+    },
+    "metadata": {
+      "type": "object",
+      "description": "Collection source, split, or annotation status.",
+      "additionalProperties": true
+    }
+  },
+  "additionalProperties": true
+}

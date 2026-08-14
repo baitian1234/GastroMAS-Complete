@@ -1,0 +1,6 @@
+{
+  "navigationBarTitleText": "接诊中",
+  "usingComponents": {
+    "ui-notice": "../../components/notice/index"
+  }
+}

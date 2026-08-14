@@ -1,0 +1,49 @@
+.env
+*.env
+.DS_Store
+experiments/runs/
+__pycache__/
+*.pyc
+
+# Local virtual environments and caches
+.venv/
+graphrag/.venv/
+graphrag/cache/
+graphrag/logs/
+graphrag_smoke/
+
+# Sensitive clinical data and OCR outputs
+data/extracted_jsonl/
+data/cleaned_jsonl/
+data/病例/
+data/病例*
+data/*病例*
+data/病例整理*
+data/*诊断*
+data/*.xlsx
+data/*.csv
+experiments/data/hospital_*.jsonl
+
+# Large/generated graph artifacts
+graphrag/output/
+graphrag/input/
+graphrag.zip
+external/
+kg/neo4j/
+kg/local/
+kg/local_pediatric_merged/
+kg/pediatric_surgery_extension/
+
+# Copyrighted/local reference materials
+reference/*.pdf
+tools/tessdata/
+
+# Local proposal/patent drafts
+*.doc
+*.docx
+*.pdf
+
+# LaTeX and local render artifacts
+*.aux
+*.log
+__pycache__/

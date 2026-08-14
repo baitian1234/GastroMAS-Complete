@@ -1,0 +1,86 @@
+<view class="page triage page-enter">
+  <view class="brandline">
+    <text class="brandline__name">GastroMAS</text>
+    <text>患者导诊</text>
+  </view>
+
+  <view wx:if="{{ready}}" class="triage__body">
+    <ui-notice
+      wx:if="{{emergencyActive}}"
+      tone="risk"
+      title="请优先处理安全"
+    >如危险信号正在持续或加重，请立即呼叫急救或前往急诊；继续填写仅用于向医生补充必要信息。</ui-notice>
+    <view class="progress">
+      <view class="progress__meta">
+        <text>问题 {{step + 1}} / {{total}}</text>
+        <text>{{progressPercent}}%</text>
+      </view>
+      <view class="progress__track"><view class="progress__value" style="width: {{progressPercent}}%;"></view></view>
+    </view>
+
+    <text class="eyebrow">{{question.required ? '需要回答' : '可以跳过'}}</text>
+    <view class="display-title display-title--compact triage__title">{{question.title}}</view>
+
+    <textarea
+      wx:if="{{question.type === 'text'}}"
+      class="triage-textarea"
+      value="{{currentValue}}"
+      placeholder="{{question.placeholder}}"
+      placeholder-class="triage-textarea__placeholder"
+      maxlength="300"
+      auto-height
+      focus="{{focusText}}"
+      bindinput="onTextInput"
+    ></textarea>
+
+    <input
+      wx:elif="{{question.type === 'integer'}}"
+      class="triage-textarea"
+      type="number"
+      value="{{currentValue}}"
+      placeholder="{{question.placeholder}}"
+      placeholder-class="triage-textarea__placeholder"
+      maxlength="3"
+      focus="{{focusText}}"
+      bindinput="onIntegerInput"
+    />
+
+    <view wx:elif="{{question.type === 'single' || question.type === 'duration'}}" class="choice-list">
+      <button
+        wx:for="{{options}}"
+        wx:key="code"
+        class="choice-row {{item.selected ? 'is-selected' : ''}}"
+        data-code="{{item.code}}"
+        bindtap="selectSingle"
+        aria-pressed="{{item.selected}}"
+      >
+        <view class="choice-row__control">{{item.selected ? '●' : '○'}}</view>
+        <view class="choice-row__label">{{item.label}}</view>
+      </button>
+    </view>
+
+    <view wx:elif="{{question.type === 'multi'}}" class="choice-list">
+      <button
+        wx:for="{{options}}"
+        wx:key="code"
+        class="choice-row {{item.selected ? 'is-selected' : ''}}"
+        data-code="{{item.code}}"
+        bindtap="toggleMulti"
+        aria-pressed="{{item.selected}}"
+      >
+        <view class="choice-row__control choice-row__control--square">{{item.selected ? '✓' : ''}}</view>
+        <view class="choice-row__label">{{item.label}}</view>
+      </button>
+      <view class="choice-hint">可多选；选择排他选项会清除其他选项。</view>
+    </view>
+
+    <view wx:if="{{error}}" class="error-text" role="alert">{{error}}</view>
+
+    <view class="triage__actions">
+      <button class="triage__back" bindtap="back">{{step === 0 ? '退出' : '上一步'}}</button>
+      <button class="primary-button triage__next" loading="{{busy}}" disabled="{{busy}}" bindtap="next">{{nextLabel}}</button>
+    </view>
+  </view>
+
+  <view wx:else class="triage__loading">正在恢复你的回答…</view>
+</view>

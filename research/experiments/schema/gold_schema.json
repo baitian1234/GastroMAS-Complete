@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "GastroMAS expert reference labels",
+  "type": "object",
+  "required": ["case_id"],
+  "properties": {
+    "case_id": {
+      "type": "string"
+    },
+    "diagnoses": {
+      "type": "array",
+      "items": {"type": "string"},
+      "description": "Doctor final diagnoses or accepted clinical labels."
+    },
+    "mechanisms": {
+      "type": "array",
+      "items": {"type": "string"},
+      "description": "Optional expert mechanism labels."
+    },
+    "triage_departments": {
+      "type": "array",
+      "items": {"type": "string"},
+      "description": "Reference departments or pathways."
+    },
+    "recommended_exams": {
+      "type": "array",
+      "items": {"type": "string"},
+      "description": "Doctor-recommended next examinations."
+    },
+    "management": {
+      "type": "array",
+      "items": {"type": "string"},
+      "description": "Doctor-recommended management or disposition."
+    },
+    "missing_info": {
+      "type": "array",
+      "items": {"type": "string"},
+      "description": "Information doctors believe should be asked or supplemented."
+    },
+    "notes": {
+      "type": "string"
+    }
+  },
+  "additionalProperties": true
+}

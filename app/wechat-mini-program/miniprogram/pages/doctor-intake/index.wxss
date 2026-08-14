@@ -1,0 +1,192 @@
+.intake {
+  padding-bottom: calc(142rpx + env(safe-area-inset-bottom));
+}
+
+.doctor-docbar {
+  display: flex;
+  min-height: 90rpx;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 32rpx;
+  border-bottom: 1rpx solid #e2e8f0;
+  background: #f1f6fa;
+  color: #666666;
+  font-size: 23rpx;
+}
+
+.doctor-docbar button {
+  min-height: 88rpx;
+  color: #1677c9;
+  font-size: 24rpx;
+}
+
+.intake__document {
+  padding: 40rpx 40rpx 72rpx;
+}
+
+.intake__meta {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 48rpx;
+  color: #666666;
+  font-size: 22rpx;
+}
+
+.intake__identity {
+  padding-bottom: 44rpx;
+  border-bottom: 1rpx solid #e2e8f0;
+}
+
+.intake__safety {
+  margin-top: 38rpx;
+}
+
+.intake-section {
+  padding: 48rpx 0;
+  border-bottom: 1rpx solid #e2e8f0;
+}
+
+.intake-paragraph {
+  margin-top: 16rpx;
+  color: #333333;
+  font-family: "Songti SC", STSong, serif;
+  font-size: 32rpx;
+  line-height: 1.9;
+}
+
+.priority-question {
+  display: grid;
+  min-height: 106rpx;
+  grid-template-columns: 58rpx minmax(0, 1fr);
+  gap: 18rpx;
+  align-items: start;
+  padding: 24rpx 0;
+  border-top: 1rpx solid #e2e8f0;
+  font-size: 29rpx;
+  line-height: 1.65;
+}
+
+.priority-question:last-child {
+  border-bottom: 1rpx solid #e2e8f0;
+}
+
+.priority-question__number {
+  color: #1677c9;
+  font-family: Georgia, serif;
+  font-size: 21rpx;
+}
+
+.intake-empty,
+.intake__source-note {
+  color: #666666;
+  font-size: 24rpx;
+  line-height: 1.7;
+}
+
+.analysis-line {
+  display: grid;
+  grid-template-columns: 132rpx minmax(0, 1fr);
+  gap: 24rpx;
+  padding: 24rpx 0;
+  border-top: 1rpx solid #e2e8f0;
+}
+
+.analysis-line > text {
+  color: #666666;
+  font-size: 23rpx;
+}
+
+.analysis-line > view text {
+  display: block;
+  margin-bottom: 10rpx;
+  font-size: 29rpx;
+  line-height: 1.6;
+}
+
+.intake__source-note {
+  margin-top: 28rpx;
+}
+
+.intake__evidence-link {
+  min-height: 88rpx;
+  margin-top: 12rpx;
+  color: #1677c9;
+  font-size: 25rpx;
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 8rpx;
+}
+
+.intake__action {
+  position: fixed;
+  z-index: 20;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  padding: 18rpx 32rpx;
+  border-top: 1rpx solid #e2e8f0;
+  background: rgba(250, 246, 238, 0.97);
+}
+
+.intake__loading {
+  display: flex;
+  min-height: 70vh;
+  align-items: center;
+  justify-content: center;
+  color: #666666;
+}
+
+.evidence-sheet {
+  padding: 20rpx 40rpx 54rpx;
+}
+
+.evidence-group {
+  padding: 36rpx 0 10rpx;
+}
+
+.evidence-item {
+  display: grid;
+  grid-template-columns: 84rpx minmax(0, 1fr);
+  gap: 20rpx;
+  padding: 22rpx 0;
+  border-top: 1rpx solid #e2e8f0;
+  font-size: 27rpx;
+  line-height: 1.65;
+}
+
+.evidence-item--stacked {
+  grid-template-columns: 1fr;
+  gap: 7rpx;
+}
+
+.evidence-item__kind,
+.evidence-item__detail {
+  color: #666666;
+  font-size: 22rpx;
+}
+
+.evidence-empty {
+  padding: 84rpx 20rpx;
+  text-align: center;
+}
+
+.evidence-empty__mark {
+  display: block;
+  margin-bottom: 24rpx;
+  color: #1677c9;
+  font-family: Georgia, serif;
+  font-size: 46rpx;
+}
+
+.evidence-empty view {
+  font-family: "Songti SC", STSong, serif;
+  font-size: 34rpx;
+}
+
+.evidence-empty > text:last-child {
+  display: block;
+  margin-top: 18rpx;
+  color: #666666;
+  font-size: 24rpx;
+  line-height: 1.7;
+}

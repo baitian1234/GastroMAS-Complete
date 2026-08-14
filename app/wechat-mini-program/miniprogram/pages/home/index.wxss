@@ -1,0 +1,93 @@
+.home {
+  position: relative;
+  display: flex;
+  min-height: 100vh;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.home__rule {
+  position: absolute;
+  top: 0;
+  left: 40rpx;
+  width: 2rpx;
+  height: 128rpx;
+  background: #1677c9;
+}
+
+.home__body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 96rpx;
+  padding: 112rpx 40rpx 88rpx;
+}
+
+.home__intro,
+.home__actions {
+  flex-shrink: 0;
+}
+
+.home__intro .eyebrow {
+  margin-bottom: 240rpx;
+}
+
+.home__actions {
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+}
+
+.home__title {
+  font-size: 64rpx;
+  letter-spacing: -2rpx;
+  line-height: 1.18;
+}
+
+.home__title text {
+  display: block;
+}
+
+.home__lead {
+  max-width: none;
+  margin-top: 26rpx;
+  font-size: 28rpx;
+  line-height: 1.78;
+}
+
+.home__roles {
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  gap: 18rpx;
+}
+
+.home__roles .primary-button,
+.home__roles .secondary-button {
+  width: 100%;
+  min-width: 0;
+  min-height: 94rpx;
+}
+
+.home__roles .secondary-button {
+  border: 1rpx solid #1677c9;
+  border-radius: 6rpx;
+  color: #1677c9;
+}
+
+.home__footer {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 20rpx;
+  align-items: center;
+  padding: 28rpx 44rpx calc(28rpx + env(safe-area-inset-bottom));
+  color: #666666;
+  font-size: 20rpx;
+  letter-spacing: 3rpx;
+}
+
+.home__footer-line {
+  height: 1rpx;
+  background: #e2e8f0;
+}

@@ -1,0 +1,82 @@
+.consultation__document {
+  padding: 46rpx 40rpx calc(78rpx + env(safe-area-inset-bottom));
+}
+
+.save-state {
+  color: #666666;
+}
+
+.save-state--saved {
+  border-bottom: 2rpx solid #36b37e;
+  color: #237a57;
+}
+
+.save-state--pending {
+  border-bottom: 2rpx solid #ff8c38;
+  color: #8a4b12;
+}
+
+.save-state--saving {
+  color: #1677c9;
+}
+
+.save-state--failed {
+  border-bottom: 2rpx solid #e53935;
+  color: #b42318;
+}
+
+.consultation__hint {
+  margin-top: 28rpx;
+  color: #666666;
+  font-size: 24rpx;
+  line-height: 1.75;
+}
+
+.consultation-field {
+  margin-top: 56rpx;
+}
+
+.consultation-field__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 16rpx;
+  border-bottom: 1rpx solid #e2e8f0;
+}
+
+.consultation-field__head > text:first-child {
+  font-family: "Songti SC", STSong, serif;
+  font-size: 35rpx;
+  font-weight: 600;
+}
+
+.consultation-field__head > text:last-child {
+  color: #666666;
+  font-size: 21rpx;
+}
+
+.consultation-field textarea {
+  width: 100%;
+  min-height: 170rpx;
+  padding: 24rpx 0;
+  border-bottom: 3rpx solid #333333;
+  color: #333333;
+  font-size: 29rpx;
+  line-height: 1.75;
+}
+
+.consultation__error {
+  margin-top: 44rpx;
+}
+
+.consultation__complete {
+  margin-top: 52rpx;
+}
+
+.consultation__loading {
+  display: flex;
+  min-height: 70vh;
+  align-items: center;
+  justify-content: center;
+  color: #666666;
+}

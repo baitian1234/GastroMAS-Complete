@@ -1,0 +1,6 @@
+{
+  "navigationBarTitleText": "确认回答",
+  "usingComponents": {
+    "ui-notice": "../../components/notice/index"
+  }
+}

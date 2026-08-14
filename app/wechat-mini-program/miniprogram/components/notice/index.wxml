@@ -1,0 +1,7 @@
+<view class="notice notice--{{tone}}" role="alert">
+  <view class="notice__symbol" aria-hidden="true">{{symbol}}</view>
+  <view class="notice__content">
+    <view wx:if="{{title}}" class="notice__title">{{title}}</view>
+    <view class="notice__body"><slot></slot></view>
+  </view>
+</view>

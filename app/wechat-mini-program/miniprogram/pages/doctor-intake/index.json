@@ -1,0 +1,7 @@
+{
+  "navigationBarTitleText": "接诊稿",
+  "usingComponents": {
+    "ui-notice": "../../components/notice/index",
+    "ui-bottom-sheet": "../../components/bottom-sheet/index"
+  }
+}

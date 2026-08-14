@@ -1,0 +1,97 @@
+project:
+  name: GastroMAS
+  task: digestive_clinical_reasoning
+  split_policy: hospital_cases_are_evaluation_only
+
+paths:
+  kg_dir: ./kg/local_pediatric_merged
+  graphrag_lancedb: ./graphrag/output/lancedb
+  graphrag_output: ./graphrag/output
+
+methods:
+  - kg_only
+  - rag_only
+  - kg_rag
+  - full
+  - kimi_agents
+  - minimax_agents
+  - kimi_code_agents
+
+llm:
+  provider: moonshot
+  base_url: https://api.moonshot.ai/v1
+  model: kimi-k2.6
+  api_key_env: KIMI_API_KEY
+  alternatives:
+    minimax:
+      method: minimax_agents
+      base_url: https://api.minimaxi.com/v1/text/chatcompletion_v2
+      model: MiniMax-M2.7
+      api_key_env: MINIMAX_API_KEY
+    kimi_code:
+      method: kimi_code_agents
+      base_url: https://api.kimi.com/coding/v1
+      model: kimi-for-coding
+      api_key_env: KIMI_CODE_API_KEY
+    deepseek_r1:
+      method: llm_only_deepseek_r1
+      base_url: ${DEEPSEEK_BASE_URL}
+      model: ${DEEPSEEK_R1_MODEL}
+      api_key_env: DEEPSEEK_API_KEY
+    deepseek_v3:
+      method: llm_only_deepseek_v3
+      base_url: ${DEEPSEEK_BASE_URL}
+      model: ${DEEPSEEK_V3_MODEL}
+      api_key_env: DEEPSEEK_API_KEY
+    openai_compatible:
+      method: llm_only_openai
+      base_url: ${OPENAI_BASE_URL}
+      model: ${OPENAI_MODEL}
+      review_model: ${OPENAI_REVIEW_MODEL}
+      wire_api: ${OPENAI_WIRE_API}
+      api_key_env: OPENAI_API_KEY
+
+retrieval:
+  top_k_text_units: 5
+  top_k_entities: 5
+  top_k_communities: 2
+
+prediction:
+  max_diagnoses: 5
+  max_mechanisms: 5
+  max_exams: 5
+  max_management: 5
+  max_triage_departments: 3
+
+critic:
+  require_diagnosis_evidence: true
+  flag_if_no_mechanism: true
+  flag_if_no_exam_for_uncertain_case: true
+  high_risk_keywords:
+    - 呕血
+    - 黑便
+    - 便血
+    - 休克
+    - 腹膜刺激征
+    - 反跳痛
+    - 肌紧张
+    - 黄疸
+    - 高热
+    - 意识障碍
+
+metrics:
+  diagnosis:
+    - top1_accuracy
+    - top3_recall
+    - top5_recall
+  mechanism:
+    - top3_recall
+  triage:
+    - top1_accuracy
+    - any_match
+  next_step:
+    - exam_recall
+    - management_recall
+  critic:
+    - missing_info_recall
+    - safety_flag_rate

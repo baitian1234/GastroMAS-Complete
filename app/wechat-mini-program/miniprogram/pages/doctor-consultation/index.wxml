@@ -1,0 +1,73 @@
+<view class="page consultation page-enter">
+  <view class="doctor-docbar">
+    <button bindtap="backToIntake">‹ 返回接诊稿</button>
+    <text class="save-state save-state--{{saveTone}}">{{saveState}}</text>
+  </view>
+
+  <view wx:if="{{ready}}" class="consultation__document">
+    <text class="eyebrow">正在接诊 · {{caseData.displayName}}</text>
+    <view class="display-title display-title--compact">{{caseData.chiefComplaint}}</view>
+    <view class="consultation__hint">把核对后的信息写在同一份记录里。停止输入约半秒后会安全保存。</view>
+
+    <view class="consultation-field">
+      <view class="consultation-field__head">
+        <text>接诊记录</text>
+        <text>可选</text>
+      </view>
+      <textarea
+        value="{{doctorNotes}}"
+        data-field="doctorNotes"
+        placeholder="记录补充病史、查体要点或患者关切"
+        maxlength="800"
+        auto-height
+        disabled="{{completing}}"
+        bindinput="onFieldInput"
+      ></textarea>
+    </view>
+
+    <view class="consultation-field">
+      <view class="consultation-field__head">
+        <text>初步判断</text>
+        <text>必填</text>
+      </view>
+      <textarea
+        value="{{assessment}}"
+        data-field="assessment"
+        placeholder="写下当前判断与需要排除的方向"
+        maxlength="500"
+        auto-height
+        disabled="{{completing}}"
+        bindinput="onFieldInput"
+      ></textarea>
+    </view>
+
+    <view class="consultation-field">
+      <view class="consultation-field__head">
+        <text>处置计划</text>
+        <text>必填</text>
+      </view>
+      <textarea
+        value="{{plan}}"
+        data-field="plan"
+        placeholder="写下检查、用药、观察或转诊计划"
+        maxlength="500"
+        auto-height
+        disabled="{{completing}}"
+        bindinput="onFieldInput"
+      ></textarea>
+    </view>
+
+    <view wx:if="{{error}}" class="consultation__error">
+      <ui-notice tone="risk" title="还不能完成">{{error}}</ui-notice>
+    </view>
+
+    <button
+      class="primary-button consultation__complete"
+      loading="{{completing}}"
+      disabled="{{completing}}"
+      bindtap="complete"
+    >完成接诊</button>
+  </view>
+
+  <view wx:else class="consultation__loading">正在打开接诊记录…</view>
+</view>

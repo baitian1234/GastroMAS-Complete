@@ -1,0 +1,16 @@
+<view class="page patient-welcome page-enter">
+  <view class="brandline">
+    <text class="brandline__name">GastroMAS</text>
+    <text>患者导诊</text>
+  </view>
+  <view class="patient-welcome__body">
+    <text class="eyebrow">先从最重要的说起</text>
+    <view class="display-title patient-welcome__title">
+      <text>先说说，</text>
+      <text>现在最不舒服的是什么</text>
+    </view>
+    <view class="lead">接下来一次只问一个问题，大约需要 2 分钟。你的回答会先被整理，再交给医生继续核对。</view>
+    <button class="primary-button patient-welcome__start" bindtap="start">开始回答</button>
+    <view class="patient-welcome__note">导诊不能替代医生面诊。如正在出现危及生命的症状，请立即联系急救。</view>
+  </view>
+</view>

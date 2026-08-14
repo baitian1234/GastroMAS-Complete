@@ -1,0 +1,94 @@
+<view class="page doctor-result page-enter">
+  <view class="doctor-docbar">
+    <button bindtap="backToQueue">‹ 今日患者</button>
+    <button class="doctor-result__copy" disabled="{{!ready}}" bindtap="copyResult">复制结论</button>
+  </view>
+
+  <view wx:if="{{ready}}" class="doctor-result__document">
+    <text class="eyebrow doctor-result__completed">接诊结论 · 已完成</text>
+    <view class="display-title display-title--compact">{{caseData.chiefComplaint}}</view>
+    <view class="doctor-result__identity">{{caseData.displayName}} · {{caseData.age}} 岁 · {{caseData.sex}}</view>
+
+    <view class="result-section">
+      <view class="result-section__head">
+        <text class="section-label">接诊记录</text>
+        <button data-field="doctor_notes" disabled="{{saving}}" bindtap="beginRevision">修订</button>
+      </view>
+      <view class="result-section__content">{{caseData.consultation.doctorNotes}}</view>
+    </view>
+
+    <view class="result-section">
+      <view class="result-section__head">
+        <text class="section-label">初步判断</text>
+        <button data-field="assessment" disabled="{{saving}}" bindtap="beginRevision">修订</button>
+      </view>
+      <view class="result-section__content result-section__content--large">{{caseData.consultation.assessment}}</view>
+    </view>
+
+    <view class="result-section">
+      <view class="result-section__head">
+        <text class="section-label">处置计划</text>
+        <button data-field="plan" disabled="{{saving}}" bindtap="beginRevision">修订</button>
+      </view>
+      <view class="result-section__content result-section__content--large">{{caseData.consultation.plan}}</view>
+    </view>
+
+    <view wx:if="{{editingField}}" class="revision-editor">
+      <view class="revision-editor__title">修订{{editingLabel}}</view>
+      <textarea value="{{revisionText}}" maxlength="600" auto-height disabled="{{saving}}" bindinput="onRevisionInput"></textarea>
+      <view wx:if="{{error}}" class="error-text">{{error}}</view>
+      <view class="revision-editor__actions">
+        <button disabled="{{saving}}" bindtap="cancelRevision">取消</button>
+        <button loading="{{saving}}" disabled="{{saving}}" bindtap="saveRevision">保存修订</button>
+      </view>
+    </view>
+
+    <view class="result-section revision-history">
+      <text class="section-label">修订记录</text>
+      <view wx:if="{{revisions.length === 0}}" class="revision-history__empty">暂无修订，当前为首次完成版本。</view>
+      <view wx:for="{{revisions}}" wx:key="id" class="revision-row">
+        <view class="revision-row__meta">
+          <text>{{item.fieldLabel}}</text>
+          <text>{{item.time}}</text>
+        </view>
+        <view class="revision-row__change">
+          <text class="revision-row__old">{{item.previous}}</text>
+          <text class="revision-row__arrow">→</text>
+          <text>{{item.next}}</text>
+        </view>
+      </view>
+    </view>
+
+    <view class="result-section doctor-feedback">
+      <text class="section-label">反馈给导诊 Agent</text>
+      <view class="revision-editor__actions">
+        <button data-category="helpful" bindtap="selectFeedbackCategory">有帮助</button>
+        <button data-category="incorrect" bindtap="selectFeedbackCategory">需纠正</button>
+        <button data-category="unsafe" bindtap="selectFeedbackCategory">安全问题</button>
+      </view>
+      <view class="revision-editor__actions">
+        <button data-target="analysis" bindtap="selectFeedbackTarget">初步分析</button>
+        <button data-target="triage" bindtap="selectFeedbackTarget">导诊安排</button>
+        <button data-target="consultation" bindtap="selectFeedbackTarget">接诊衔接</button>
+      </view>
+      <textarea
+        value="{{feedbackComment}}"
+        maxlength="1000"
+        auto-height
+        disabled="{{submittingFeedback}}"
+        placeholder="说明哪些内容有帮助，或需要怎样修正"
+        bindinput="onFeedbackInput"
+      ></textarea>
+      <button
+        class="secondary-button"
+        loading="{{submittingFeedback}}"
+        disabled="{{submittingFeedback}}"
+        bindtap="submitFeedback"
+      >{{feedbackSent ? '反馈已记录' : '提交反馈'}}</button>
+    </view>
+
+    <button class="primary-button doctor-result__finish" bindtap="backToQueue">返回今日患者</button>
+  </view>
+
+  <view wx:else class="doctor-result__loading">正在读取接诊结论…</view>
+</view>

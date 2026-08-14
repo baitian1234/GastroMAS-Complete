@@ -1,0 +1,352 @@
+.patient-page {
+  min-height: 100svh;
+  background: var(--color-canvas);
+  color: var(--color-ink);
+}
+
+.patient-brand {
+  display: flex;
+  min-height: 64px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 32px;
+  border-bottom: 1px solid var(--color-primary);
+  background: var(--color-primary);
+  font-size: 12px;
+  letter-spacing: .08em;
+}
+
+.patient-brand a {
+  color: #fff;
+  font-family: Georgia, serif;
+  font-size: 15px;
+  font-weight: 750;
+  text-decoration: none;
+}
+
+.patient-brand span {
+  color: rgb(255 255 255 / 82%);
+}
+
+.patient-welcome__body,
+.patient-question-shell,
+.patient-review__body,
+.patient-result__body {
+  width: min(680px, calc(100% - 40px));
+  margin: 0 auto;
+}
+
+.patient-welcome__body {
+  display: grid;
+  min-height: calc(100svh - 65px);
+  align-content: center;
+  padding: 60px 0;
+}
+
+.patient-kicker,
+.patient-question-number {
+  margin: 0 0 16px;
+  color: var(--color-primary);
+  font-size: 12px;
+  font-weight: 750;
+  letter-spacing: .12em;
+}
+
+.patient-welcome h1,
+.patient-question-page h1,
+.patient-review h1,
+.patient-result h1 {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: clamp(2.25rem, 8vw, 4.5rem);
+  line-height: 1.18;
+  letter-spacing: -.03em;
+}
+
+.patient-lead,
+.patient-result__action {
+  max-width: 570px;
+  margin: 24px 0 32px;
+  color: var(--color-muted);
+  font-size: 17px;
+  line-height: 1.85;
+}
+
+.patient-welcome .button,
+.patient-review__body > .button {
+  width: fit-content;
+  min-height: 48px;
+  padding-inline: 24px;
+}
+
+.patient-footnote {
+  max-width: 520px;
+  margin: 28px 0 0;
+  color: var(--color-muted);
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+.patient-question-shell {
+  padding: 42px 0 80px;
+  animation: question-enter var(--motion-normal) ease both;
+}
+
+.triage-progress {
+  margin-bottom: 54px;
+}
+
+.triage-progress__meta {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 9px;
+  color: var(--color-muted);
+  font-size: 11px;
+}
+
+.triage-progress__track {
+  height: 2px;
+  background: var(--color-hairline);
+}
+
+.triage-progress__track span {
+  display: block;
+  height: 100%;
+  background: var(--color-primary);
+  transition: width var(--motion-normal) ease;
+}
+
+.patient-question-page h1 {
+  max-width: 620px;
+  margin-bottom: 34px;
+  font-size: clamp(2rem, 7vw, 3.7rem);
+}
+
+.patient-textarea {
+  width: 100%;
+  padding: 18px 0;
+  border: 0;
+  border-bottom: 2px solid var(--color-ink);
+  border-radius: 0;
+  background: transparent;
+  color: var(--color-ink);
+  font-size: 18px;
+  line-height: 1.7;
+  resize: vertical;
+}
+
+.patient-textarea::placeholder {
+  color: var(--color-disabled-text);
+}
+
+.patient-choices {
+  border-top: 1px solid var(--color-hairline);
+}
+
+.patient-choice {
+  display: grid;
+  min-height: 58px;
+  grid-template-columns: 22px 1fr;
+  gap: 13px;
+  align-items: center;
+  padding: 12px 4px;
+  border-bottom: 1px solid var(--color-hairline);
+  cursor: pointer;
+  font-size: 16px;
+}
+
+.patient-choice input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--color-primary);
+}
+
+.patient-error {
+  margin: 16px 0 0;
+  color: var(--color-danger-text);
+  font-size: 14px;
+}
+
+.patient-question-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 34px;
+}
+
+.patient-question-actions .button {
+  min-height: 46px;
+  padding-inline: 20px;
+}
+
+.patient-review__body,
+.patient-result__body {
+  padding: 64px 0 90px;
+}
+
+.answer-list {
+  margin: 42px 0 30px;
+  border-top: 1px solid var(--color-hairline);
+}
+
+.answer-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 24px;
+  padding: 18px 0;
+  border-bottom: 1px solid var(--color-hairline);
+}
+
+.answer-row span {
+  color: var(--color-muted);
+  font-size: 12px;
+}
+
+.answer-row p {
+  margin: 7px 0 0;
+  line-height: 1.65;
+}
+
+.answer-row a,
+.patient-finish-link {
+  align-self: center;
+  color: var(--color-primary);
+  font-size: 13px;
+  text-underline-offset: 4px;
+}
+
+.patient-result__action {
+  color: var(--color-ink);
+}
+
+.result-line {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 24px 0;
+  border-bottom: 1px solid var(--color-hairline);
+}
+
+.result-line span {
+  color: var(--color-muted);
+  font-size: 13px;
+}
+
+.result-line strong {
+  color: var(--color-primary);
+  font-family: var(--font-serif);
+  font-size: 26px;
+}
+
+.patient-result--priority .patient-kicker {
+  color: var(--color-warning-text);
+}
+
+.patient-result--emergency .patient-kicker {
+  color: var(--color-danger-text);
+}
+
+.result-preparation {
+  padding: 34px 0;
+}
+
+.result-assignment { margin: 22px 0 6px; padding: 22px 0; border-block: 1px solid var(--color-hairline); display: grid; gap: 7px; }
+.result-assignment span { color: var(--color-muted); font-size: 13px; }
+.result-assignment strong { color: var(--color-primary); font-family: var(--font-serif); font-size: 24px; }
+.result-assignment p { margin: 0; color: var(--color-muted); line-height: 1.7; }
+
+.result-preparation h2 {
+  margin: 0 0 18px;
+  font-family: var(--font-serif);
+  font-size: 24px;
+}
+
+.result-preparation ol {
+  padding-left: 22px;
+  margin: 0;
+  color: var(--color-muted);
+  line-height: 1.8;
+}
+
+.patient-loading {
+  display: grid;
+  place-items: center;
+  color: var(--color-muted);
+}
+
+.patient-account-card {
+  width: min(560px, calc(100% - 40px));
+  margin: clamp(42px, 9vh, 110px) auto 60px;
+  display: grid;
+  gap: 18px;
+}
+
+.patient-account-card h1 { margin: 0 0 8px; font-family: var(--font-serif); font-size: clamp(34px, 6vw, 56px); line-height: 1.08; }
+.patient-account-card label { display: grid; gap: 8px; color: var(--color-muted); font-size: 14px; }
+.patient-account-card input,
+.patient-account-card select { width: 100%; min-height: 50px; padding: 0 14px; border: 1px solid var(--color-hairline); border-radius: 4px; background: #fff; color: var(--color-text); font: inherit; }
+.account-switch { display: grid; grid-template-columns: 1fr 1fr; border-bottom: 1px solid var(--color-hairline); }
+.account-switch button { padding: 12px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--color-muted); font: inherit; cursor: pointer; }
+.account-switch button.is-active { border-color: var(--color-primary); color: var(--color-primary); font-weight: 700; }
+.account-row { display: grid; grid-template-columns: 1.4fr .6fr; gap: 14px; }
+.patient-history { width: 100%; margin-top: 24px; border-top: 1px solid var(--color-hairline); padding-top: 20px; }
+.patient-history h2 { margin: 0 0 8px; font-size: 15px; }
+.patient-history button { width: 100%; display: flex; justify-content: space-between; padding: 14px 0; border: 0; border-bottom: 1px solid var(--color-hairline); background: transparent; color: var(--color-text); cursor: pointer; }
+.patient-history time { color: var(--color-muted); }
+
+.patient-account-actions { display: flex; align-items: center; gap: 18px; }
+.patient-account-actions button { border: 0; background: transparent; color: var(--color-muted); font: inherit; text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
+.account-settings-backdrop { position: fixed; z-index: 50; inset: 0; display: flex; justify-content: flex-end; background: rgb(27 39 50 / 20%); backdrop-filter: blur(4px); }
+.account-settings { width: min(544px, 100%); height: 100%; overflow: auto; padding: 32px; background: #f7fafd; box-shadow: -16px 0 48px rgb(27 39 50 / 12%); }
+.account-settings > header { display: flex; align-items: flex-start; justify-content: space-between; padding-bottom: 24px; border-bottom: 1px solid #e2e8f0; }
+.account-settings > header p { margin: 0 0 6px; color: #1677c9; font-size: 12px; font-weight: 700; letter-spacing: .12em; }
+.account-settings > header h2 { margin: 0; font-family: var(--font-serif); font-size: 32px; }
+.account-settings > header button { border: 0; background: transparent; color: #666; font-size: 32px; line-height: 1; cursor: pointer; }
+.account-settings__section { padding: 24px 0; border-bottom: 1px solid #e2e8f0; }
+.account-settings__section h3 { margin: 0 0 16px; font-size: 16px; }
+.account-settings__readonly { color: #666; font-size: 14px; }
+.account-settings__grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 20px; }
+.account-settings__grid label { display: grid; gap: 7px; color: #666; font-size: 13px; }
+.account-settings__grid input,
+.account-settings__grid select { min-height: 46px; padding: 11px 13px; border: 1px solid #cbd7e4; border-radius: 5px; background: #fff; color: #333; font: inherit; }
+.account-settings__success { padding: 13px 0; color: #237a57; font-weight: 700; }
+
+@keyframes question-enter {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (max-width: 600px) {
+  .patient-brand {
+    padding-inline: 20px;
+  }
+
+  .patient-welcome__body,
+  .patient-question-shell,
+  .patient-review__body,
+  .patient-result__body {
+    width: calc(100% - 40px);
+  }
+
+  .patient-review__body,
+  .patient-result__body {
+    padding-top: 44px;
+  }
+
+  .patient-account-actions span { display: none; }
+  .account-settings__grid { grid-template-columns: 1fr; }
+  .account-settings { padding: 22px; }
+}
+
+@media (max-width: 480px) {
+  .patient-page {
+    padding-inline: 0;
+  }
+
+  .patient-lead,
+  .patient-result__action,
+  .patient-choice {
+    font-size: 16px;
+  }
+}

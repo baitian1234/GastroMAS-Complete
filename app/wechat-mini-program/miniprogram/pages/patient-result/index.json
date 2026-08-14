@@ -1,0 +1,6 @@
+{
+  "navigationBarTitleText": "导诊建议",
+  "usingComponents": {
+    "ui-notice": "../../components/notice/index"
+  }
+}

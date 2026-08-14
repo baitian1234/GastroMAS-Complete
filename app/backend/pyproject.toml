@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "gastromas-api"
+version = "0.1.0"
+description = "Backend API contracts for GastroAgent"
+requires-python = ">=3.12"
+dependencies = [
+  "fastapi>=0.116,<1",
+  "httpx>=0.28,<1",
+  "numpy>=2.0,<3",
+  "pydantic>=2.12,<3",
+  "uvicorn[standard]>=0.35,<1",
+]
+
+[project.optional-dependencies]
+test = [
+  "httpx2==2.5.0",
+  "pytest>=8.3,<9",
+]
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["gastromas_api*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

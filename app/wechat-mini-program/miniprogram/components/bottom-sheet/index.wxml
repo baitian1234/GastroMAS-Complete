@@ -1,0 +1,12 @@
+<view wx:if="{{open}}" class="sheet-layer" bindtap="close">
+  <view class="sheet" catchtap="stop" role="dialog" aria-label="{{title}}">
+    <view class="sheet__handle" aria-hidden="true"></view>
+    <view class="sheet__header">
+      <view class="sheet__title">{{title}}</view>
+      <button class="sheet__close" bindtap="close" aria-label="关闭">×</button>
+    </view>
+    <scroll-view class="sheet__scroll" scroll-y enhanced show-scrollbar="false">
+      <slot></slot>
+    </scroll-view>
+  </view>
+</view>

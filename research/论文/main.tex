@@ -1,0 +1,370 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage[table]{xcolor}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{tabularx}
+\usepackage{url}
+\usepackage[ruled,vlined,linesnumbered]{algorithm2e}
+\usepackage{pifont}
+
+\newcommand{\method}{GastroMAS}
+\newcolumntype{P}[1]{>{\raggedright\arraybackslash\hspace{4pt}}p{#1}<{\hspace{4pt}}}
+\newcolumntype{Q}[1]{>{\centering\arraybackslash}p{#1}}
+\SetKwInput{KwData}{Data}
+\SetKwInput{KwResult}{Result}
+\DontPrintSemicolon
+\newcommand{\cmark}{\ding{51}}
+\newcommand{\xmark}{--}
+
+\begin{document}
+
+\title{GastroMAS: A Hierarchical Graph-Driven Multi-Agent Framework for Clinical Reasoning}
+
+\author{\IEEEauthorblockN{Ke He}
+\IEEEauthorblockA{\textit{School of Remote Sensing and Information Engineering} \\
+\textit{Wuhan University}\\
+Wuhan, China}
+}
+
+\maketitle
+
+\begin{abstract}
+Gastrointestinal clinical decision support requires models to synthesize heterogeneous patient evidence, retrieve relevant medical knowledge, and expose the reasoning path behind diagnostic suggestions. However, large language models (LLMs) and retrieval-augmented generation (RAG) systems often flatten clinical evidence into free-form prompts, which makes it difficult to distinguish observed facts, inferred mechanisms, final decisions, and safety-critical gaps. This limitation is especially problematic for retrospective hospital cases, where explicit diagnosis fields, noisy optical character recognition, missing negative findings, and domain-specific terminology can confound evaluation. To address these challenges, we propose Gastrointestinal Multi-Agent System (GastroMAS), a graph-constrained multi-agent framework built around a three-layer digestive knowledge graph (KG). GastroMAS first standardizes patient evidence into an instance graph, activates intermediate mechanism states, generates diagnosis and management candidates through evidence-to-mechanism-to-decision paths, and finally applies a Critic Agent to flag insufficient evidence, conflicts, and follow-up needs. Experiments on 100 de-identified tertiary-hospital cases show that GastroMAS improves Top-1 diagnostic accuracy from 70.65\% with an LLM-only baseline and 63.04\% with a naive medical RAG baseline to 84.78\%. On the Clinical Understanding and Retrieval Evaluation (CUREv1) gastroenterology retrieval subset, graph-aware retrieval improves NDCG@10 from 0.313 with embedding retrieval to 0.359, and on Health Benchmarks Gastroenterology it improves accuracy from 80.98\% to 88.96\%. These results suggest that explicit graph-constrained intermediate objects can improve clinical reasoning reliability while preserving a transparent route for safety review.
+\end{abstract}
+
+\begin{IEEEkeywords}
+clinical reasoning, gastrointestinal diseases, large language models, retrieval-augmented generation, knowledge graph, multi-agent systems
+\end{IEEEkeywords}
+
+\section{Introduction}
+% TODO: motivation figure (top-right)
+
+Large language models (LLMs) are increasingly used as general reasoning engines for clinical question answering, report interpretation, and preliminary decision support. In gastrointestinal medicine, the reasoning problem is not only to name a disease, but also to connect symptoms, negative findings, laboratory abnormalities, imaging reports, endoscopy, pathology, treatment history, and triage constraints into a clinically defensible path. This creates a setting where retrieval-augmented generation (RAG) can provide external medical knowledge, but the final answer still needs a structure that separates patient facts from inferred mechanisms and downstream decisions.
+
+Existing LLM-only and vanilla RAG workflows remain fragile in this setting. First, direct prompting tends to compress heterogeneous clinical evidence into an untyped text block, so the model may jump from symptoms to diagnoses without representing intermediate pathophysiological states. Second, ordinary RAG retrieves passages but does not specify how those passages should constrain diagnostic candidates, recommended examinations, triage departments, or safety warnings. Third, retrospective hospital records may contain explicit diagnosis phrases, noisy optical character recognition artifacts, and partial labels; without a careful protocol, a system can appear strong by normalizing already-written diagnosis fields rather than by performing evidence-grounded clinical reasoning.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figures/motivation.png}
+\caption{Motivation of GastroMAS. Flat prompting and untyped retrieval can mix observed facts with guesses, miss negative evidence, and amplify diagnosis-field confounders in retrospective records. GastroMAS instead performs graph-constrained review over Evidence, Mechanism, and Decision nodes and exposes Critic-based safety checks.}
+\label{fig:motivation}
+\end{figure}
+
+This paper studies three concrete challenges. The first challenge is evidence grounding: the system must preserve what is observed in the patient record and avoid confusing it with external knowledge. The second challenge is mechanism mediation: gastrointestinal diagnosis often depends on intermediate states such as bleeding, obstruction, infection, inflammation, mucosal injury, cholestasis, or tumor risk. The third challenge is corrigibility: a clinically useful system should expose missing information and unsafe reasoning paths instead of only producing a ranked diagnosis list.
+
+To address evidence grounding, we build a three-layer digestive knowledge graph (KG) that explicitly separates Evidence, Mechanism, and Decision nodes. Evidence nodes represent symptoms, negative findings, history, medication, laboratory findings, physical findings, endoscopy, imaging-text findings, and pathology. Mechanism nodes represent intermediate clinical states. Decision nodes represent diagnoses, differential diagnoses, recommended examinations, management actions, triage departments, follow-up questions, and redirection decisions.
+
+To address mechanism mediation, we propose Gastrointestinal Multi-Agent System (GastroMAS), a structured multi-agent framework that passes typed intermediate objects rather than free-form dialogue. The Evidence Agent extracts and standardizes patient evidence into a patient instance graph. The Mechanism Agent activates mechanism candidates through graph paths. The Diagnosis Agent ranks decision nodes using graph evidence and retrieval context. The Critic Agent checks whether the resulting reasoning trace contains unsupported jumps, missing negative evidence, conflicts, or safety-critical findings.
+
+To address corrigibility, GastroMAS treats the Critic Agent as a safety-review layer rather than a module that blindly rewrites the diagnosis. In the current implementation, the Critic Agent emits structured flags, closed-node candidates, edge-cut candidates, rollback signals, rewrite signals, and follow-up questions. This design makes risk review observable and measurable, even before the full interactive follow-up loop is deployed.
+
+Experiments are conducted on de-identified tertiary-hospital cases and two public gastrointestinal benchmarks. On 100 hospital cases, approximately 92 of which contain effective diagnosis labels, GastroMAS reaches 84.78\% Top-1 accuracy under a semantic judge, outperforming both LLM-only MiniMax-M2.7 and naive medical RAG baselines. On the CUREv1 gastroenterology retrieval subset, GastroMAS graph-aware retrieval improves NDCG@10 over BM25, KG-expanded BM25, and embedding-only retrieval. On Health Benchmarks Gastroenterology, GastroMAS improves multiple-choice accuracy over LLM-only and naive RAG variants.
+
+\paragraph{Contributions.}
+\begin{itemize}
+\item We formulate gastrointestinal clinical decision support as hierarchical graph-driven multi-agent reasoning over Evidence, Mechanism, and Decision layers.
+\item We implement GastroMAS, a structured framework that exposes patient instance graphs, mechanism candidate sets, reasoning trace graphs, diagnosis candidates, and Critic safety flags.
+\item We provide a multi-part evaluation covering real de-identified hospital cases, CUREv1 gastroenterology retrieval, Health Benchmarks Gastroenterology question answering, graph contribution analysis, and strict internal ablations.
+\item We report both current strengths and current limitations of the system, including diagnosis-field confounders in retrospective records, partial dependence on direct disease mentions, and unfinished external baselines and clinician review.
+\end{itemize}
+
+\section{Related Work}
+
+\subsection{Clinical LLMs}
+Large language models (LLMs) have shown strong performance on biomedical and clinical question answering, but clinical deployment requires more than average answer accuracy. Medical reasoning systems must handle incomplete records, ambiguous terminology, contradictory evidence, and safety-sensitive recommendations. Prior work on medical LLM evaluation emphasizes that hallucination and stale knowledge are particularly risky in health settings, motivating retrieval and stronger evidence grounding \cite{xiong2024medrag}. Unlike general medical question answering, our setting focuses on structured gastrointestinal case reasoning where the system must preserve patient-specific evidence, mechanism states, and decision outputs.
+
+\subsection{Medical Retrieval}
+Retrieval-augmented generation (RAG) combines parametric language models with external retrieved evidence \cite{lewis2020rag}. In medicine, MEDRAG and related evaluations study how corpora, retrievers, and backbone models affect medical question answering \cite{xiong2024medrag}. CURE provides a health information retrieval test bed curated with medical professionals and spans multiple disciplines and language settings \cite{sheikh2024cure}. These studies improve evidence access, but they do not by themselves define a clinical reasoning state that separates patient facts, inferred mechanisms, and final decisions. GastroMAS uses retrieval as one component inside a graph-constrained reasoning protocol.
+
+\subsection{Graph Reasoning}
+Graph-based RAG systems extend flat document retrieval by constructing or using graph structures over entities and relationships. Microsoft GraphRAG builds an entity graph and community summaries for query-focused summarization over large private corpora \cite{edge2024graphrag}, while LightRAG combines graph structures with vector representations for efficient retrieval \cite{guo2024lightrag}. These systems are primarily designed for corpus-level information access. In contrast, GastroMAS defines a clinically typed KG whose layer constraints enforce Evidence-to-Mechanism-to-Decision reasoning for patient-level decision support.
+
+\subsection{Medical Agents}
+Multi-agent LLM systems decompose complex tasks into roles such as evidence gathering, debate, review, and final decision making. MDAgents adaptively assigns collaboration structures for medical decision-making tasks and reports gains across several medical benchmarks \cite{kim2024mdagents}. GastroMAS is aligned with this role-based direction, but differs by making the shared state graph-structured and clinically typed. Its agents communicate through patient instance graphs, mechanism candidate sets, diagnosis candidates, and Critic action fields rather than unconstrained natural-language discussion.
+
+\subsection{Recent BIBM Work}
+Recent BIBM papers have started to move toward the same general space, but usually emphasize only one part of the pipeline. RARoK studies retrieval-augmented reasoning on knowledge for medical question answering \cite{zhan2024rarok}, while a knowledge-enhanced LLM framework improves medical question answering with external knowledge augmentation \cite{zou2024keqa}. Another BIBM paper enhances zero-shot medical diagnosis through clinical-information prompting \cite{yang2024zeroshot}. These studies are closely related and validate the relevance of the topic inside the BIBM community, but they are primarily framed as medical question answering or prompting systems. GastroMAS instead targets patient-level gastrointestinal reasoning with explicit intermediate mechanism states, triage-oriented outputs, and Critic-based safety review.
+
+\section{Method}
+
+\subsection{Problem Settings}
+We consider a retrospective clinical case set $\mathcal{C}=\{c_i\}_{i=1}^{N}$, where each case contains de-identified text fields such as chief complaint, present illness, examination and laboratory findings, doctor diagnosis fields, and management notes. The offline digestive knowledge graph is $\mathcal{G}=(\mathcal{V},\mathcal{E})$, where each node $v\in\mathcal{V}$ belongs to one of three layers: Evidence, Mechanism, or Decision. Hospital cases are used only for online inference and evaluation; they are not used to construct the offline graph or retrieval index.
+
+For each case, the Evidence Agent produces a patient instance graph:
+\begin{equation}
+\mathcal{G}_{P}(c_i)=\{(e_j, a_j, s_j)\mid e_j\in\mathcal{V}_{E}\}.
+\label{eq:patient_graph}
+\end{equation}
+Here $e_j$ is an aligned Evidence node, $a_j$ is its attribute record such as section, source span, polarity, or normalized alias, and $s_j$ is the evidence confidence score. The set $\mathcal{V}_{E}$ denotes Evidence-layer nodes in the offline KG.
+
+\subsection{KG Design}
+The three-layer KG is designed as a reasoning scaffold rather than a disease encyclopedia. Evidence nodes include symptoms, negative symptoms, histories, medications, risk factors, laboratory findings, examination findings, pathology findings, course information, and physical findings. Mechanism nodes encode intermediate pathophysiological states such as bleeding, inflammation, infection, acid-related injury, cholestasis, obstruction risk, tumor risk, anemia or nutrition state, and acute abdomen risk. Decision nodes encode diagnoses, differential diagnoses, recommended examinations, management actions, triage departments, follow-up questions, and redirection actions.
+
+The current merged offline graph contains 348 nodes, 1,599 edges, and evidence extracted from 2,591 cleaned source documents, including 173 Evidence nodes, 37 Mechanism nodes, and 138 Decision nodes. This graph is intentionally broader than a pure internal-medicine digestive ontology because it includes pediatric-surgery extension nodes and out-of-scope redirection nodes, which are useful for triage-oriented case handling.
+
+\subsection{Graph Reasoning}
+GastroMAS separates direct evidence matching from graph-constrained reasoning. Given a patient instance graph, the Mechanism Agent activates a mechanism candidate set $\mathcal{M}(c_i)$ by traversing Evidence-to-Mechanism relations. The Diagnosis Agent then scores Decision nodes through both direct high-confidence Evidence-to-Decision relations and Evidence-to-Mechanism-to-Decision paths:
+\begin{equation}
+\begin{aligned}
+S_{G}(d\mid c_i)=&
+\sum_{e\in \mathcal{G}_{P}(c_i)}
+\max_{m\in\mathcal{M}(c_i)}
+\big[w(e,m)+w(m,d)\big]\\
+&+\lambda\sum_{e\in \mathcal{G}_{P}(c_i)}w(e,d).
+\end{aligned}
+\label{eq:graph_score}
+\end{equation}
+Here $d$ is a Decision node, $m$ is a Mechanism node, $w(\cdot,\cdot)$ is the edge weight in the offline KG, and $\lambda$ controls the contribution of restricted high-confidence Evidence-to-Decision shortcuts. The first term rewards mechanism-mediated reasoning, while the second term preserves highly specific direct evidence such as pathology-confirmed diagnosis.
+
+\subsection{Retrieval Fusion}
+GastroMAS also maintains a local retrieval index over cleaned digestive medical texts. For public retrieval experiments, the graph-aware fusion score combines semantic similarity, lexical matching, and digestive concept overlap:
+\begin{equation}
+S_{R}(q,p)=0.70S_{\mathrm{emb}}(q,p)+0.20S_{\mathrm{bm25}}(q,p)+0.10S_{\mathrm{kg}}(q,p).
+\label{eq:retrieval_score}
+\end{equation}
+Here $q$ is a query, $p$ is a passage, $S_{\mathrm{emb}}$ is the embedding similarity score, $S_{\mathrm{bm25}}$ is the BM25 lexical score, and $S_{\mathrm{kg}}$ is the overlap score between digestive KG concepts or synonym clusters. In hospital case reasoning, retrieved passages are used as supporting context and not as direct labels.
+
+\subsection{Critic Review}
+The Critic Agent inspects the reasoning path as a trace graph:
+\begin{equation}
+\mathcal{G}_{R}(c_i)=\left(\mathcal{V}_{R},\mathcal{E}_{R},\mathcal{F}_{R}\right).
+\label{eq:trace_graph}
+\end{equation}
+Here $\mathcal{V}_{R}$ contains evidence, mechanism, and decision nodes that participated in the current prediction, $\mathcal{E}_{R}$ contains their selected support edges, and $\mathcal{F}_{R}$ contains structured review outputs such as missing-information flags, safety-risk flags, conflict flags, closed-node suggestions, edge-cut suggestions, rollback signals, rewrite signals, and follow-up questions. In the current system, these outputs are logged and evaluated as observable control signals rather than being used to trigger a second-pass inference automatically.
+
+\subsection{Agent Protocol}
+The multi-agent protocol is designed around structured intermediate objects. The Evidence Agent extracts patient facts, normalizes clinical terminology, repairs common optical character recognition artifacts, and builds $\mathcal{G}_{P}$. The Mechanism Agent activates mechanism states such as bleeding, obstruction, inflammation, infection, mucosal injury, acid-related injury, cholestasis, acute abdomen risk, tumor risk, and out-of-scope states. The Diagnosis Agent ranks diagnoses, differential diagnoses, recommended examinations, management actions, and triage departments. The Critic Agent constructs $\mathcal{G}_{R}$ and emits review fields for unsupported jumps, missing negative evidence, evidence insufficiency, and risk.
+
+\subsection{Protocol Summary}
+At inference time, GastroMAS first maps a case into standardized evidence objects and aligns them with Evidence-layer nodes. It then activates mechanism candidates and propagates scores to Decision-layer nodes. Retrieved digestive passages are injected as supporting context where graph evidence is weak or where additional textual justification is useful. Finally, the Critic Agent checks whether the chosen path is clinically incomplete, contradictory, or potentially unsafe. This design favors typed intermediate representations over unconstrained multi-turn agent dialogue and makes it easier to evaluate which module is responsible for each gain.
+
+\begin{algorithm}[!t]
+\caption{GastroMAS Inference Pipeline}
+\label{alg:gastromas}
+\KwData{Patient record $c_i$, three-layer digestive KG $\mathcal{G}$, retrieval index $\mathcal{I}$}
+\KwResult{Ranked diagnoses, recommended exams, management, triage, and reasoning trace}
+Extract and normalize evidence spans from $c_i$\;
+Build patient instance graph $\mathcal{G}_{P}(c_i)$ and align evidence to KG nodes\;
+Activate mechanism candidates $\mathcal{M}(c_i)$ through Evidence-to-Mechanism links\;
+Retrieve supporting digestive passages from $\mathcal{I}$ when graph evidence is insufficient\;
+Score Decision nodes with graph paths and retrieval support to obtain ranked outputs\;
+Run the Critic Agent to flag conflicts, safety risks, and missing information\;
+\Return{Ranked diagnoses, exams, management, triage, and reasoning trace}
+\end{algorithm}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/overview.png}
+
+\caption{Overview of GastroMAS. A patient instance graph is first built from structured evidence chips, then aligned with a three-layer digestive KG. The Evidence, Mechanism, Diagnosis, and Critic agents exchange typed intermediate objects rather than free-form dialogue, and retrieval support is used as auxiliary context rather than as a direct label source.}
+\label{fig:overview}
+\end{figure*}
+
+\section{Experiments}
+
+\subsection{Setup}
+We evaluate GastroMAS on three data sources. The first is a de-identified tertiary-hospital case set containing 100 cases, with approximately 92 cases having effective diagnosis labels after label repair. The second is the Clinical Understanding and Retrieval Evaluation (CUREv1) gastroenterology retrieval subset, containing 200 queries, 23,068 passages, and 10,665 relevance judgments. The third is Health Benchmarks Gastroenterology, containing 163 multiple-choice questions. The corresponding tasks are case reasoning, evidence retrieval, and public medical question answering.
+
+The hospital evaluation compares GastroMAS with an LLM-only MiniMax-M2.7 baseline and a naive medical RAG baseline that uses vector retrieval without the three-layer graph or Critic review. Public retrieval compares BM25 \cite{robertson2009bm25}, KG-expanded BM25, embedding retrieval based on Sentence-BERT-style sentence embeddings \cite{reimers2019sbert}, and GraphRAG fusion retrieval. Public question answering compares GastroMAS against LLM-only and naive medical RAG. External baselines such as Kimi, Microsoft GraphRAG, LightRAG, and MDAgents are planned but not yet complete enough to report as final results.
+
+We use two evaluation views for the hospital task. The primary view is a MiniMax semantic judge, which accepts clinical synonymy, mild optical character recognition noise, and equivalent diagnostic phrasing. The secondary view is a rule-based judge, which is stricter but fully reproducible. Format failures are counted as incorrect outputs. For pairwise hospital and question-answering comparisons, we report McNemar exact tests where available. For CUREv1 retrieval, we report paired sign-test statistics recorded in the experiment log.
+
+\subsection{Main Results}
+Table~\ref{tab:clinical_main} reports the main hospital-case results under the MiniMax semantic judge. GastroMAS outperforms both direct LLM prompting and naive medical RAG. Its Top-1 accuracy is 84.78\%, compared with 70.65\% for LLM-only MiniMax-M2.7 and 63.04\% for naive medical RAG. The Top-5 recall improvement is also substantial, increasing from 76.09\% to 92.39\% against the strongest reported baseline. The improvement over LLM-only MiniMax-M2.7 is statistically significant under McNemar exact test ($p=0.0072$), and the improvement over naive medical RAG is stronger still ($p=1.10\times10^{-5}$).
+
+\begin{table}[t]
+\caption{Hospital-case clinical reasoning under the MiniMax semantic judge. Values are percentages.}
+\label{tab:clinical_main}
+\centering
+\footnotesize
+\renewcommand{\arraystretch}{1.05}
+\setlength{\tabcolsep}{0pt}
+\begin{tabular}{P{0.54\linewidth}Q{0.115\linewidth}Q{0.115\linewidth}Q{0.115\linewidth}Q{0.115\linewidth}}
+\toprule
+\rowcolor{gray!12}
+Method & Top-1 & Top-3 & Top-5 & Safety \\
+\midrule
+\textit{LLM-only} (MiniMax) & 70.65 & 76.09 & 76.09 & 1.00 \\
+\textit{Naive Medical RAG} & 63.04 & 71.74 & 76.09 & 0.00 \\
+\rowcolor{red!8}
+GastroMAS & \textbf{84.78} & \textbf{91.30} & \textbf{92.39} & \textbf{68.00} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The higher safety-flag rate should not be interpreted as a higher error rate. GastroMAS explicitly asks the Critic Agent to flag missing information, risk, and reasoning gaps, while the baselines do not provide an equivalent structured safety-review channel. Under the stricter rule-based judge, the ranking is unchanged: GastroMAS reaches 90.22\% Top-1, 94.57\% Top-3, and 95.65\% Top-5, versus 63.04\%/67.39\%/68.48\% for LLM-only MiniMax and 61.96\%/67.39\%/68.48\% for naive medical RAG.
+
+\subsection{Public Benchmarks}
+Table~\ref{tab:cure} reports the public retrieval results on CUREv1 gastroenterology. KG-expanded BM25 alone performs slightly worse than BM25, indicating that synonym expansion without semantic retrieval can introduce noise. Embedding retrieval improves all metrics over BM25. GraphRAG fusion retrieval performs best, reaching 0.359 NDCG@10, 0.611 Recall@100, and 0.698 MRR@10. According to the recorded paired sign tests, the NDCG@10 gain over embedding retrieval is significant ($p=2.10\times10^{-5}$), and the gain over BM25 is even larger ($p=1.92\times10^{-7}$).
+
+\begin{table}[t]
+\caption{CUREv1 gastroenterology retrieval results.}
+\label{tab:cure}
+\centering
+\footnotesize
+\renewcommand{\arraystretch}{1.05}
+\setlength{\tabcolsep}{0pt}
+\begin{tabular}{P{0.52\linewidth}Q{0.16\linewidth}Q{0.16\linewidth}Q{0.16\linewidth}}
+\toprule
+\rowcolor{gray!12}
+Method & NDCG@10 & R@100 & MRR@10 \\
+\midrule
+BM25 & 0.267 & 0.477 & 0.563 \\
+KG-expanded BM25 & 0.263 & 0.454 & 0.549 \\
+Embedding retrieval & 0.313 & 0.585 & 0.625 \\
+\rowcolor{red!8}
+GraphRAG fusion & \textbf{0.359} & \textbf{0.611} & \textbf{0.698} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:health} reports the public question answering result on Health Benchmarks Gastroenterology. GastroMAS improves overall accuracy over LLM-only MiniMax-M2.7 by 7.98 percentage points and over naive medical RAG by 7.36 percentage points. It also has fewer format failures, reflected by the smaller gap between overall and valid-only accuracy. The gain over LLM-only MiniMax-M2.7 is significant under McNemar exact test ($p=0.0146$), and the gain over naive medical RAG is significant as well ($p=0.0018$).
+
+\begin{table}[t]
+\caption{Health Benchmarks Gastroenterology results.}
+\label{tab:health}
+\centering
+\footnotesize
+\renewcommand{\arraystretch}{1.05}
+\setlength{\tabcolsep}{0pt}
+\begin{tabular}{P{0.60\linewidth}Q{0.20\linewidth}Q{0.20\linewidth}}
+\toprule
+\rowcolor{gray!12}
+Method & Acc. & Valid Acc. \\
+\midrule
+\textit{LLM-only} (MiniMax) & 80.98 & 88.00 \\
+\textit{Naive Medical RAG} & 81.60 & 85.26 \\
+\rowcolor{red!8}
+GastroMAS & \textbf{88.96} & \textbf{90.63} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/exp_main_multitask.png}
+\caption{Main experimental results. (a) On real hospital cases, GastroMAS improves diagnosis ranking while also exposing Critic safety flags. (b) On CUREv1 gastroenterology retrieval, GraphRAG fusion outperforms lexical, lexical-expansion, and embedding-only retrieval. (c) On public gastroenterology question answering, GastroMAS improves both overall and valid-only accuracy.}
+\label{fig:main_results}
+\end{figure*}
+
+Figure~\ref{fig:main_results} provides a visual summary of the main quantitative results. The three panels show that the advantage of GastroMAS is not limited to one benchmark type: it appears in patient-level reasoning, evidence retrieval, and public medical question answering. This matters because the system combines graph reasoning and retrieval, and the two capabilities should both be visible in the empirical section.
+
+\subsection{Graph Contribution}
+Table~\ref{tab:graph_contrib} isolates the contribution of the hierarchical graph after masking explicit diagnosis fields such as initial diagnosis, admission diagnosis, discharge diagnosis, and outpatient impression. This removes a major confounder in retrospective records. The direct-mention setting only keeps disease or decision phrases directly found in the case. The mechanism-path-only setting forces Evidence-to-Mechanism-to-Decision propagation. The three-layer setting combines both.
+
+\begin{table}[t]
+\caption{Graph contribution after masking explicit diagnosis fields. Values are percentages.}
+\label{tab:graph_contrib}
+\centering
+\footnotesize
+\renewcommand{\arraystretch}{1.05}
+\setlength{\tabcolsep}{0pt}
+\begin{tabular}{P{0.56\linewidth}Q{0.146\linewidth}Q{0.146\linewidth}Q{0.146\linewidth}}
+\toprule
+\rowcolor{gray!12}
+Method & Top-1 & Top-3 & Top-5 \\
+\midrule
+\textit{Direct mention only} & 36.96 & 45.65 & 45.65 \\
+\textit{Mechanism path only} & 2.17 & 9.78 & 16.30 \\
+\rowcolor{red!8}
+\textit{Three-layer KG} & \textbf{40.22} & \textbf{47.83} & \textbf{54.35} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The key signal here is not the Top-1 gain but the candidate-coverage gain. The three-layer graph increases Top-5 recall from 45.65\% to 54.35\%, a gain of 8.70 percentage points with McNemar exact $p=0.0078$. This suggests that the hierarchical graph mainly helps keep the correct diagnosis inside the candidate set, even when it does not dramatically change the first-ranked diagnosis. The weak performance of mechanism-path-only also reveals a current limitation: the present KG still depends on direct disease mention evidence more than we ultimately want.
+
+\subsection{Ablations}
+Table~\ref{tab:ablation} reports strict internal ablations. The raw KG and raw RAG variants mask explicit diagnosis fields and therefore test whether symptoms, history, examinations, and laboratory evidence alone can recover candidate diagnoses. The case-diagnosis-only variant reads and normalizes diagnosis phrases already present in the record; it is therefore an upper-bound style quality-control baseline rather than a pure clinical reasoning baseline.
+
+\begin{table*}[t]
+\caption{Strict internal ablation on hospital cases. Values are percentages.}
+\label{tab:ablation}
+\centering
+\footnotesize
+\renewcommand{\arraystretch}{1.05}
+\setlength{\tabcolsep}{0pt}
+\begin{tabular}{P{0.23\textwidth}Q{0.07\textwidth}Q{0.07\textwidth}Q{0.07\textwidth}Q{0.07\textwidth}Q{0.07\textwidth}Q{0.09\textwidth}Q{0.09\textwidth}Q{0.09\textwidth}Q{0.10\textwidth}}
+\toprule
+\rowcolor{gray!12}
+Method & Comp. & Norm. & KG & RAG & Critic & Top-1 & Top-3 & Top-5 & Safety \\
+\midrule
+\textit{KG(raw)} & \xmark & \xmark & \cmark & \xmark & \xmark & 40.22 & 47.83 & 54.35 & 0.00 \\
+\textit{RAG(raw)} & \xmark & \xmark & \xmark & \cmark & \xmark & 0.00 & 0.00 & 0.00 & 0.00 \\
+\textit{KG+RAG(raw)} & \xmark & \xmark & \cmark & \cmark & \xmark & 40.22 & 47.83 & 54.35 & 0.00 \\
+\textit{Case-Dx only} & \cmark & \cmark & \xmark & \xmark & \xmark & 89.13 & 93.48 & 94.57 & 0.00 \\
+\textit{KG + Case-Dx} & \cmark & \cmark & \cmark & \xmark & \xmark & 90.22 & 94.57 & 95.65 & 0.00 \\
+\textit{KG+RAG + Case-Dx} & \cmark & \cmark & \cmark & \cmark & \xmark & 90.22 & 94.57 & 95.65 & 0.00 \\
+\rowcolor{red!8}
+\textit{Full GastroMAS} & \cmark & \cmark & \cmark & \cmark & \cmark & \textbf{90.22} & \textbf{94.57} & \textbf{95.65} & \textbf{68.00} \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\textit{Case-Dx only} vs. \textit{KG + Case-Dx} improves Top-1 by only 1.09 percentage points, corresponding to one additionally recovered case, so we do not interpret that comparison as a large graph effect. A more honest reading is that diagnosis phrase extraction, optical character recognition repair, and terminology normalization are extremely important in retrospective Chinese hospital records, and that the three-layer KG contributes mainly through candidate expansion and safety-aware reasoning rather than through a large final-rank jump when explicit diagnosis fields are already present. The strongest paired results in the experiment log are the hospital Top-1 gain of GastroMAS over LLM-only MiniMax (McNemar $p=0.0072$), the hospital Top-1 gain over naive medical RAG ($p=1.10\times10^{-5}$), the masked-setting Top-5 gain of the three-layer KG over direct mention ($p=0.0078$), and the Critic safety-flag gain of full GastroMAS over KG+RAG + Case-Dx (exact paired $p=6.78\times10^{-21}$).
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figures/exp_hospital_judges.png}
+\caption{Hospital-case ranking under the semantic and rule-based judges. The same system ordering is preserved under both evaluation views.}
+\label{fig:hospital_judges}
+\end{figure}
+
+The final submission should include blinded clinician review because the current automatic metrics do not fully measure explanation quality or clinical usefulness. The planned protocol samples 30--50 hospital cases and presents top-3 diagnoses, evidence-chain summaries, mechanism explanations, examination suggestions, and Critic reminders without revealing system identities. Clinicians will score diagnosis plausibility, evidence-chain quality, mechanism explanation quality, safety awareness, and overall pairwise preference. This protocol is especially important for GastroMAS because part of the claimed value lies in interpretability and corrigibility rather than in diagnosis ranking alone.
+
+\section{Discussion}
+The current results support three practical observations. First, structured terminology normalization is extremely important for retrospective Chinese hospital records because many gold labels are diagnosis phrases already written in clinical notes. Second, the three-layer graph mainly improves candidate coverage under diagnosis-field masking, rather than dramatically changing first-rank diagnosis when explicit diagnosis phrases are available. Third, the Critic Agent should be evaluated by safety and missing-information behavior, not only by diagnosis accuracy, because its intended role is to expose risk and insufficiency. The main remaining limitations are single-center retrospective evaluation, incomplete external baselines, and the fact that Critic control signals are logged but not yet used for second-pass graph rewriting.
+
+\section{Conclusion}
+We presented GastroMAS, a hierarchical graph-driven multi-agent framework for gastrointestinal clinical reasoning. By separating Evidence, Mechanism, and Decision layers and passing structured objects across specialized agents, GastroMAS improves hospital-case diagnostic accuracy, public gastroenterology retrieval, and public gastroenterology question answering over current baselines. The draft results also show why transparent ablations matter: terminology normalization, graph propagation, retrieval, and Critic review contribute to different aspects of the system. Future work will complete external baselines, implement Critic-driven graph editing, and add blinded clinician evaluation. GastroMAS is intended for retrospective research and decision-support evaluation, not direct autonomous clinical deployment.
+
+\section*{Acknowledgment}
+Funding information, ethics approval, data-use approval, and final author affiliations will be added after the submission metadata is finalized.
+
+\begin{thebibliography}{00}
+
+\bibitem{lewis2020rag}
+P. Lewis, E. Perez, A. Piktus, F. Petroni, V. Karpukhin, N. Goyal, H. Kuttler, M. Lewis, W.-t. Yih, T. Rocktaschel, S. Riedel, and D. Kiela, ``Retrieval-augmented generation for knowledge-intensive NLP tasks,'' in \emph{Advances in Neural Information Processing Systems}, vol. 33, pp. 9459--9474, 2020.
+
+\bibitem{xiong2024medrag}
+G. Xiong, Q. Jin, Z. Lu, and A. Zhang, ``Benchmarking retrieval-augmented generation for medicine,'' in \emph{Findings of the Association for Computational Linguistics: ACL 2024}, pp. 6233--6251, 2024.
+
+\bibitem{sheikh2024cure}
+N. A. Sheikh, D. Buades Marcos, A.-L. Jousse, A. Oladipo, O. Rousseau, and J. Lin, ``CURE: A dataset for clinical understanding and retrieval evaluation,'' arXiv:2412.06954, 2024.
+
+\bibitem{edge2024graphrag}
+D. Edge, H. Trinh, N. Cheng, J. Bradley, A. Chao, A. Mody, S. Truitt, D. Metropolitansky, R. O. Ness, and J. Larson, ``From local to global: A graph RAG approach to query-focused summarization,'' arXiv:2404.16130, 2024.
+
+\bibitem{guo2024lightrag}
+Z. Guo, L. Xia, Y. Yu, T. Ao, and C. Huang, ``LightRAG: Simple and fast retrieval-augmented generation,'' arXiv:2410.05779, 2024.
+
+\bibitem{kim2024mdagents}
+Y. Kim, C. Park, H. Jeong, Y. S. Chan, X. Xu, D. McDuff, H. Lee, M. Ghassemi, C. Breazeal, and H. W. Park, ``MDAgents: An adaptive collaboration of LLMs for medical decision-making,'' arXiv:2404.15155, 2024.
+
+\bibitem{reimers2019sbert}
+N. Reimers and I. Gurevych, ``Sentence-BERT: Sentence embeddings using Siamese BERT-networks,'' in \emph{Proceedings of the 2019 Conference on Empirical Methods in Natural Language Processing and the 9th International Joint Conference on Natural Language Processing}, pp. 3982--3992, 2019.
+
+\bibitem{robertson2009bm25}
+S. Robertson and H. Zaragoza, ``The probabilistic relevance framework: BM25 and beyond,'' \emph{Foundations and Trends in Information Retrieval}, vol. 3, no. 4, pp. 333--389, 2009.
+
+\bibitem{yesil2025health}
+Yesil Science, ``LLM Health Benchmarks Dataset,'' Hugging Face dataset, 2025. [Online]. Available: \url{https://huggingface.co/datasets/yesilhealth/Health_Benchmarks}
+
+\bibitem{zhan2024rarok}
+B. Zhan, A. Li, X. Yang, D. He, Y. Duan, and S. Yan, ``RARoK: Retrieval-augmented reasoning on knowledge for medical question answering,'' in \emph{2024 IEEE International Conference on Bioinformatics and Biomedicine (BIBM)}, pp. 2837--2843, 2024.
+
+\bibitem{zou2024keqa}
+H. Zou and Y. Wang, ``A novel knowledge enhanced large language model augmented framework for medical question answering,'' in \emph{2024 IEEE International Conference on Bioinformatics and Biomedicine (BIBM)}, pp. 3034--3041, 2024.
+
+\bibitem{yang2024zeroshot}
+Q. Yang, M. Zhu, and Y. Yuan, ``Enhancing clinical information for zero-shot medical diagnosis by prompting large language model,'' in \emph{2024 IEEE International Conference on Bioinformatics and Biomedicine (BIBM)}, pp. 2760--2765, 2024.
+
+\end{thebibliography}
+
+\end{document}

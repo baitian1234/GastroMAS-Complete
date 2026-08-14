@@ -1,0 +1,27 @@
+:root {
+  --color-canvas: #f7fafd;
+  --color-paper: #ffffff;
+  --color-paper-muted: #f1f6fa;
+  --color-ink: #333333;
+  --color-muted: #666666;
+  --color-hairline: #e2e8f0;
+  --color-disabled: #e2e8f0;
+  --color-disabled-text: #8a96a3;
+  --color-primary: #1677c9;
+  --color-primary-hover: #0f63aa;
+  --color-primary-soft: #eaf4fc;
+  --color-success: #36b37e;
+  --color-success-text: #237a57;
+  --color-success-soft: #eaf8f2;
+  --color-warning: #ff8c38;
+  --color-warning-text: #8a4b12;
+  --color-warning-soft: #fff3e8;
+  --color-danger: #e53935;
+  --color-danger-text: #b42318;
+  --color-danger-soft: #fdecec;
+  --font-sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+  --font-serif: "Songti SC", "STSong", serif;
+  --focus-ring: 0 0 0 3px rgb(22 119 201 / 24%);
+  --motion-fast: 160ms;
+  --motion-normal: 220ms;
+}

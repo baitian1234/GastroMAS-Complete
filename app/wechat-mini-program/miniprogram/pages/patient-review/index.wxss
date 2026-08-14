@@ -1,0 +1,49 @@
+.review__body {
+  padding-top: 54rpx;
+}
+
+.review-list {
+  margin-top: 56rpx;
+  border-top: 1rpx solid #e2e8f0;
+}
+
+.review-row {
+  display: grid;
+  min-height: 126rpx;
+  grid-template-columns: minmax(0, 1fr) 100rpx;
+  gap: 20rpx;
+  align-items: center;
+  padding: 24rpx 0;
+  border-bottom: 1rpx solid #e2e8f0;
+}
+
+.review-row__label {
+  color: #666666;
+  font-size: 22rpx;
+}
+
+.review-row__value {
+  margin-top: 10rpx;
+  font-size: 29rpx;
+  line-height: 1.6;
+}
+
+.review-row__value.is-empty {
+  color: #7a8694;
+}
+
+.review-row__edit {
+  min-height: 88rpx;
+  color: #1677c9;
+  font-size: 24rpx;
+  text-decoration: underline;
+  text-underline-offset: 8rpx;
+}
+
+.review__error {
+  margin-top: 36rpx;
+}
+
+.review__submit {
+  margin-top: 48rpx;
+}

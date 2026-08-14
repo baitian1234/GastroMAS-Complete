@@ -1,0 +1,24 @@
+{
+  "appid": "",
+  "compileType": "miniprogram",
+  "description": "GastroMAS 患者导诊与医生接诊原生微信小程序",
+  "miniprogramRoot": "miniprogram/",
+  "projectname": "GastroMAS",
+  "setting": {
+    "checkSiteMap": true,
+    "compileHotReLoad": true,
+    "coverView": true,
+    "es6": true,
+    "enhance": true,
+    "lazyloadPlaceholderEnable": false,
+    "minified": true,
+    "postcss": true,
+    "preloadBackgroundData": false,
+    "showShadowRootInWxmlPanel": true,
+    "useCompilerModule": false,
+    "uploadWithSourceMap": false,
+    "urlCheck": true,
+    "minifyWXML": true
+  },
+  "simulatorType": "wechat"
+}

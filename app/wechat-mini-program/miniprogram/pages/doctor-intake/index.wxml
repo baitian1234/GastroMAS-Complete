@@ -1,0 +1,95 @@
+<view class="page intake page-enter">
+  <view class="doctor-docbar">
+    <button bindtap="backToQueue">‹ 今日患者</button>
+    <text>接诊稿</text>
+  </view>
+
+  <view wx:if="{{ready}}" class="intake__document">
+    <view class="intake__meta">
+      <text>{{urgencyLabel}}</text>
+      <text>{{caseData.status === 'waiting' ? '待接诊' : caseData.status === 'needs_clinician_review' ? '需医生复核' : caseData.status === 'in_consultation' ? '接诊中' : '已完成'}}</text>
+    </view>
+
+    <view class="intake__identity">
+      <text class="eyebrow">{{caseData.displayName}} · {{caseData.age}} 岁 · {{caseData.sex}}</text>
+      <view class="display-title display-title--compact">{{caseData.chiefComplaint}}</view>
+    </view>
+
+    <view wx:if="{{caseData.urgency !== 'routine'}}" class="intake__safety">
+      <ui-notice tone="{{caseData.urgency === 'emergency' ? 'risk' : 'warning'}}" title="先确认安全">{{caseData.patientResult.safetyNotice}}</ui-notice>
+    </view>
+
+    <view class="intake-section">
+      <text class="section-label">患者故事</text>
+      <view wx:for="{{caseData.clinicalAnalysis.patientStory}}" wx:key="*this" class="intake-paragraph">{{item}}</view>
+    </view>
+
+    <view class="intake-section intake-section--questions">
+      <text class="section-label">优先补问</text>
+      <view wx:for="{{caseData.priorityQuestions}}" wx:key="*this" class="priority-question">
+        <text class="priority-question__number">0{{index + 1}}</text>
+        <text>{{item}}</text>
+      </view>
+      <view wx:if="{{caseData.priorityQuestions.length === 0}}" class="intake-empty">暂无额外补问，仍需按常规完成病史核对。</view>
+    </view>
+
+    <view class="intake-section">
+      <text class="section-label">初步分析与计划</text>
+      <view class="analysis-line">
+        <text>关注方向</text>
+        <view>
+          <text wx:for="{{caseData.clinicalAnalysis.candidateDirections}}" wx:key="*this">{{item}}</text>
+        </view>
+      </view>
+      <view class="analysis-line">
+        <text>建议动作</text>
+        <view><text>{{caseData.patientResult.action}}</text></view>
+      </view>
+      <view class="intake__source-note">信息来自患者回答与导诊整理，接诊时仍需逐项核对。</view>
+      <view wx:if="{{caseData.clinicalAnalysis.provenance}}" class="intake__source-note">
+        Agent {{caseData.clinicalAnalysis.provenance.agentVersion}} · KG {{caseData.clinicalAnalysis.provenance.kgVersion}} · Index {{caseData.clinicalAnalysis.provenance.indexVersion}}
+      </view>
+      <button class="intake__evidence-link" bindtap="showEvidence">查看依据路径</button>
+    </view>
+  </view>
+
+  <view wx:else class="intake__loading">正在整理接诊稿…</view>
+
+  <view wx:if="{{ready}}" class="intake__action safe-bottom">
+    <button class="primary-button" loading="{{busy}}" disabled="{{busy}}" bindtap="primaryAction">{{primaryLabel}}</button>
+    <button wx:if="{{caseData.status === 'waiting' || caseData.status === 'needs_clinician_review'}}" class="quiet-button" disabled="{{busy}}" bindtap="decline">本次无法接诊，申请改派</button>
+  </view>
+
+  <ui-bottom-sheet open="{{evidenceOpen}}" title="依据路径" bind:close="closeEvidence">
+    <view class="evidence-sheet">
+      <block wx:if="{{hasEvidence}}">
+        <view class="evidence-group">
+          <text class="section-label">患者证据</text>
+          <view wx:for="{{caseData.clinicalAnalysis.evidence}}" wx:key="id" class="evidence-item">
+            <text class="evidence-item__kind">{{item.kind === 'risk' ? '风险' : item.kind === 'negative' ? '阴性' : '症状'}}</text>
+            <text>{{item.label}}</text>
+          </view>
+        </view>
+        <view class="evidence-group">
+          <text class="section-label">机制提示</text>
+          <view wx:for="{{caseData.clinicalAnalysis.mechanisms}}" wx:key="id" class="evidence-item evidence-item--stacked">
+            <text>{{item.label}}</text>
+            <text class="evidence-item__detail">{{item.explanation}}</text>
+          </view>
+        </view>
+        <view class="evidence-group">
+          <text class="section-label">行动依据</text>
+          <view wx:for="{{caseData.clinicalAnalysis.decisions}}" wx:key="id" class="evidence-item evidence-item--stacked">
+            <text>{{item.label}}</text>
+            <text class="evidence-item__detail">{{item.detail}}</text>
+          </view>
+        </view>
+      </block>
+      <view wx:else class="evidence-empty">
+        <text class="evidence-empty__mark">—</text>
+        <view>当前暂无可核对的知识依据</view>
+        <text>请先补充疼痛部位、持续时间、诱因和危险信号，再进行判断。</text>
+      </view>
+    </view>
+  </ui-bottom-sheet>
+</view>

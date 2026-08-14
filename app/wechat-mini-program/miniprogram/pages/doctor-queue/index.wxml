@@ -1,0 +1,90 @@
+<view class="page doctor-queue page-enter">
+  <view class="doctor-queue__header">
+    <view class="doctor-queue__utility">
+      <text class="eyebrow doctor-queue__eyebrow">待接诊队列</text>
+      <view
+        class="doctor-queue__exit"
+        bindtap="backHome"
+        hover-class="doctor-queue__exit--pressed"
+        hover-stay-time="90"
+        aria-role="button"
+      >退出医生端</view>
+    </view>
+    <view class="doctor-queue__headline">
+      <view class="display-title display-title--compact doctor-queue__title">需要你看的患者</view>
+      <text wx:if="{{ready}}">{{allCases.length}} 位</text>
+    </view>
+    <view wx:if="{{profile}}" class="doctor-profile-line">
+      <text>{{profile.displayName}} · {{profile.title}}</text>
+      <button bindtap="openProfile">账号资料</button>
+      <button wx:if="{{profile.verificationStatus === 'approved'}}" bindtap="toggleAvailability">{{profile.acceptingCases ? '暂停接诊' : '开始接诊'}}</button>
+      <text wx:else>{{profile.verificationStatus === 'pending' ? '资料审核中' : '审核未通过'}}</text>
+    </view>
+    <view wx:if="{{editingProfile}}" class="doctor-profile-panel">
+      <view class="profile-panel-title"><text>执业资料与安全</text><button bindtap="closeProfile">收起</button></view>
+      <text class="profile-readonly">{{profile.username}} · {{profile.licenseNumber}} · {{profile.departmentCode}}</text>
+      <label>姓名<input value="{{profileForm.displayName}}" data-field="displayName" bindinput="updateProfileField" /></label>
+      <label>手机号<input type="number" value="{{profileForm.phone}}" data-field="phone" bindinput="updateProfileField" /></label>
+      <label>职称<input value="{{profileForm.title}}" data-field="title" bindinput="updateProfileField" /></label>
+      <label>擅长方向<input value="{{profileForm.specialties}}" data-field="specialties" bindinput="updateProfileField" placeholder="用顿号或逗号分隔" /></label>
+      <label>最大在诊病例数<input type="number" value="{{profileForm.maxActiveCases}}" data-field="maxActiveCases" bindinput="updateProfileField" /></label>
+      <label>个人简介<textarea value="{{profileForm.bio}}" data-field="bio" bindinput="updateProfileField" /></label>
+      <button class="profile-save" loading="{{savingProfile}}" bindtap="saveProfile">保存医生资料</button>
+      <view class="profile-password"><text>修改密码</text>
+        <input password placeholder="当前密码" value="{{passwordForm.currentPassword}}" data-field="currentPassword" bindinput="updatePasswordField" />
+        <input password placeholder="新密码" value="{{passwordForm.newPassword}}" data-field="newPassword" bindinput="updatePasswordField" />
+        <input password placeholder="确认新密码" value="{{passwordForm.confirmPassword}}" data-field="confirmPassword" bindinput="updatePasswordField" />
+        <button class="profile-save" loading="{{savingProfile}}" bindtap="changePassword">更新密码</button>
+      </view>
+    </view>
+    <view class="doctor-queue__filters">
+      <button
+        class="{{filter === 'all' ? 'is-active' : ''}}"
+        data-filter="all"
+        bindtap="setFilter"
+        aria-pressed="{{filter === 'all'}}"
+      >全部</button>
+      <button
+        class="{{filter === 'priority' ? 'is-active' : ''}}"
+        data-filter="priority"
+        bindtap="setFilter"
+        aria-pressed="{{filter === 'priority'}}"
+      >优先处理</button>
+    </view>
+  </view>
+
+  <view wx:if="{{ready}}" class="doctor-queue__list">
+    <view
+      wx:for="{{visibleCases}}"
+      wx:key="id"
+      class="queue-row {{currentCaseId === item.id ? 'is-current' : ''}}"
+      data-id="{{item.id}}"
+      data-status="{{item.status}}"
+      bindtap="openCase"
+      hover-class="queue-row--pressed"
+      hover-stay-time="90"
+      aria-role="button"
+      aria-label="{{item.displayName}}，{{item.chiefComplaint}}，{{item.urgencyLabel}}，{{item.statusLabel}}"
+    >
+      <view class="queue-row__topline">
+        <text class="queue-row__name">{{item.displayName}}</text>
+        <text class="queue-row__time">{{item.time}}</text>
+      </view>
+      <view class="queue-row__complaint">{{item.chiefComplaint}}</view>
+      <view class="queue-row__meta">
+        <text>{{item.age}} 岁 · {{item.sex}}</text>
+        <view>
+          <text class="queue-row__urgency queue-row__urgency--{{item.urgency}}">{{item.urgencyLabel}}</text>
+          <text class="queue-row__status queue-row__status--{{item.status}}">{{item.statusLabel}}</text>
+        </view>
+      </view>
+    </view>
+
+    <view wx:if="{{visibleCases.length === 0}}" class="doctor-queue__empty">
+      <text>{{profile.verificationStatus === 'pending' ? '审核通过后，系统会自动分配匹配的患者。' : profile.acceptingCases ? '当前没有分配给你的患者。' : '当前已暂停接收新病例。'}}</text>
+      <button class="text-link" data-filter="all" bindtap="setFilter">查看全部</button>
+    </view>
+  </view>
+
+  <view wx:else class="doctor-queue__loading">正在整理今日接诊顺序…</view>
+</view>

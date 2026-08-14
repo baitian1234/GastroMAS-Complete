@@ -1,0 +1,28 @@
+.patient-welcome {
+  display: flex;
+  min-height: 100vh;
+  flex-direction: column;
+}
+
+.patient-welcome__body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  padding: 70rpx 44rpx calc(80rpx + env(safe-area-inset-bottom));
+}
+
+.patient-welcome__start {
+  margin-top: 54rpx;
+}
+
+.patient-welcome__title text {
+  display: block;
+}
+
+.patient-welcome__note {
+  margin-top: 28rpx;
+  color: #666666;
+  font-size: 22rpx;
+  line-height: 1.75;
+}

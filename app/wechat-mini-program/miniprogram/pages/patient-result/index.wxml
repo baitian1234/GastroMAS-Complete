@@ -1,0 +1,56 @@
+<view class="page patient-result page-enter">
+  <view class="brandline">
+    <text class="brandline__name">GastroMAS</text>
+    <text>导诊建议</text>
+  </view>
+
+  <view wx:if="{{ready}}" class="shell shell--narrow patient-result__body">
+    <view wx:if="{{analyzing}}" class="patient-result__progress">
+      <text>{{analysisLabel}}</text>
+      <text>{{progress}}%</text>
+    </view>
+    <text class="eyebrow">{{urgencyLabel}}</text>
+    <view class="display-title display-title--compact patient-result__title">
+      <text>下一步，</text>
+      <text>这样安排</text>
+    </view>
+    <view class="patient-result__action">{{result.action}}</view>
+
+    <view class="patient-result__department">
+      <text>建议科室</text>
+      <text class="patient-result__department-name">{{result.department}}</text>
+    </view>
+    <view wx:if="{{assignment}}" class="patient-result__assignment">
+      <text>接诊安排</text>
+      <text class="patient-result__department-name">{{assignment.doctorName || (assignment.status === 'waiting' ? '正在匹配医生' : '已分配医生')}}</text>
+      <text>{{assignment.status === 'assigned' ? '病例已进入医生工作台，请耐心等待接诊。' : assignment.status === 'accepted' ? '医生已开始接诊。' : assignment.status === 'completed' ? '本次接诊已完成。' : '系统会按科室和医生负载自动分配。'}}</text>
+    </view>
+
+    <ui-notice tone="{{tone}}" title="{{noticeTitle}}">{{result.safetyNotice}}</ui-notice>
+
+    <view class="patient-result__prepare">
+      <text class="section-label">就诊前可以准备</text>
+      <view wx:for="{{result.preparation}}" wx:key="*this" class="prepare-row">
+        <text class="prepare-row__number">0{{index + 1}}</text>
+        <text>{{item}}</text>
+      </view>
+    </view>
+
+    <view class="action-stack">
+      <button class="primary-button" bindtap="finish">返回我的导诊</button>
+      <button class="quiet-button" loading="{{busy}}" disabled="{{busy}}" bindtap="startAgain">重新开始导诊</button>
+    </view>
+  </view>
+
+  <view wx:else class="patient-result__loading">
+    <view>{{analysisLabel}}</view>
+    <view wx:if="{{analyzing}}">{{progress}}%</view>
+    <button
+      wx:if="{{canRetry}}"
+      class="primary-button"
+      loading="{{busy}}"
+      disabled="{{busy}}"
+      bindtap="retry"
+    >重新分析</button>
+  </view>
+</view>

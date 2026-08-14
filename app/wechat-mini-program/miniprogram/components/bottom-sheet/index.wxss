@@ -1,0 +1,70 @@
+.sheet-layer {
+  position: fixed;
+  z-index: 999;
+  inset: 0;
+  display: flex;
+  align-items: flex-end;
+  background: rgba(32, 35, 31, 0.42);
+  animation: mask-enter 180ms ease both;
+}
+
+.sheet {
+  width: 100%;
+  max-height: 78vh;
+  padding-bottom: env(safe-area-inset-bottom);
+  border-radius: 22rpx 22rpx 0 0;
+  background: #f7fafd;
+  animation: sheet-enter 220ms ease both;
+}
+
+.sheet__handle {
+  width: 72rpx;
+  height: 6rpx;
+  margin: 16rpx auto 6rpx;
+  border-radius: 99rpx;
+  background: #cbd5e1;
+}
+
+.sheet__header {
+  display: flex;
+  min-height: 96rpx;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 34rpx 0 40rpx;
+  border-bottom: 1rpx solid #e2e8f0;
+}
+
+.sheet__title {
+  font-family: "Songti SC", STSong, serif;
+  font-size: 34rpx;
+  font-weight: 600;
+}
+
+.sheet__close {
+  display: flex;
+  width: 88rpx;
+  min-height: 88rpx;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  color: #666666;
+  font-size: 48rpx;
+}
+
+.sheet__close::after {
+  display: none;
+}
+
+.sheet__scroll {
+  max-height: calc(78vh - 118rpx - env(safe-area-inset-bottom));
+}
+
+@keyframes mask-enter {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes sheet-enter {
+  from { transform: translateY(36rpx); }
+  to { transform: translateY(0); }
+}

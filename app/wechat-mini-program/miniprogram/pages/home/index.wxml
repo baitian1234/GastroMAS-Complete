@@ -1,0 +1,36 @@
+<view class="page home page-enter">
+  <view class="home__rule" aria-hidden="true"></view>
+  <view class="home__body">
+    <view class="home__intro">
+      <text class="eyebrow">GastroMAS · 消化健康导诊</text>
+      <view class="display-title home__title">
+        <text>让就医，</text>
+        <text>从被理解开始</text>
+      </view>
+      <view class="lead home__lead">患者先把不适说清楚，医生接过整理后的接诊稿。让就诊少一些重复，多一些真正的交流。</view>
+    </view>
+
+    <view class="home__actions">
+      <view class="home__roles">
+        <button
+          class="primary-button"
+          loading="{{loadingRole === 'patient'}}"
+          disabled="{{loadingRole !== ''}}"
+          bindtap="enterPatient"
+        >我是患者</button>
+        <button
+          class="secondary-button"
+          loading="{{loadingRole === 'doctor'}}"
+          disabled="{{loadingRole !== ''}}"
+          bindtap="enterDoctor"
+        >我是医生</button>
+      </view>
+    </view>
+  </view>
+
+  <view class="home__footer">
+    <text>患者导诊</text>
+    <view class="home__footer-line"></view>
+    <text>医生接诊</text>
+  </view>
+</view>

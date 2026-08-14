@@ -1,0 +1,67 @@
+.patient-result__body {
+  padding-top: 56rpx;
+}
+
+.patient-result__title text {
+  display: block;
+}
+
+.patient-result__action {
+  margin: 32rpx 0 46rpx;
+  font-size: 34rpx;
+  font-weight: 600;
+  line-height: 1.7;
+}
+
+.patient-result__department {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 30rpx;
+  padding: 34rpx 0;
+  border-top: 1rpx solid #e2e8f0;
+  border-bottom: 1rpx solid #e2e8f0;
+  color: #666666;
+  font-size: 24rpx;
+}
+
+.patient-result__department-name {
+  color: #1677c9;
+  font-family: "Songti SC", STSong, serif;
+  font-size: 45rpx;
+  font-weight: 600;
+}
+
+.patient-result__body > ui-notice {
+  display: block;
+  margin-top: 40rpx;
+}
+
+.patient-result__prepare {
+  padding: 52rpx 0 22rpx;
+}
+
+.prepare-row {
+  display: grid;
+  min-height: 96rpx;
+  grid-template-columns: 64rpx 1fr;
+  gap: 18rpx;
+  align-items: center;
+  border-bottom: 1rpx solid #e2e8f0;
+  line-height: 1.55;
+}
+
+.prepare-row__number {
+  color: #1677c9;
+  font-family: Georgia, serif;
+  font-size: 22rpx;
+}
+
+.patient-result__loading {
+  display: flex;
+  min-height: 70vh;
+  align-items: center;
+  justify-content: center;
+  color: #666666;
+}
+.patient-result__assignment{display:grid;gap:14rpx;margin:30rpx 0;padding:28rpx 0;border-top:1rpx solid #e2e8f0;border-bottom:1rpx solid #e2e8f0;color:#666;font-size:26rpx}
