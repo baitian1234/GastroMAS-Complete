@@ -16,6 +16,12 @@ GastroMAS-Complete/
 
 `app/` 是当前唯一的应用实现。研究工作区中较早的 Web/微信原型没有重复放入本仓库，避免出现两套前端来源。
 
+当前患者 Web 主流程为：语音或文字录入主诉，生成包含主诉与现病史的电子病历，交由
+**Critical Agent** 判断信息充分性；信息不足时进入患者补问循环，信息充分后回到病历
+预览页，由患者手动提交并启动后端诊断任务。患者 Web 不再使用结构化问卷。诊断侧通过
+`DiagnosisAgent` 接口继续复用既有 Evidence → Mechanism → Diagnosis → Critic 四阶段
+运行时，前后端不依赖具体 Agent 实现。
+
 ## 数据边界
 
 本仓库是 **code-only** 交付。完整排除规则见 [DATA_BOUNDARY.md](DATA_BOUNDARY.md)。尤其禁止提交：
@@ -27,17 +33,22 @@ GastroMAS-Complete/
 
 ## 应用启动
 
-后端数据准备方式见 [app/backend/DATA_SETUP.md](app/backend/DATA_SETUP.md)。数据在本地就绪后：
+后端数据准备方式见 [app/backend/DATA_SETUP.md](app/backend/DATA_SETUP.md)。后端只支持 Linux/WSL；安装 `uv` 且数据在本地就绪后：
 
 ```bash
 cd app/backend
-python3 -m venv .venv
-.venv/bin/pip install -r requirements.lock
+uv sync --extra speech-qwen --extra test --locked
 .venv/bin/python scripts/build_knowledge_index.py \
   --kg-dir data/kg \
   --index-dir var/knowledge-index
+export GASTROMAS_AGENT_MODE=kg_only
+export GASTROMAS_CRITICAL_AGENT_MODE=rules
 .venv/bin/uvicorn gastromas_api.main:app --host 127.0.0.1 --port 8000
 ```
+
+`rules` 是用于工程运行的确定性启发式充分性判断，未经临床验证；如切换为 `llm`，还须
+显式启用并配置外部模型 Provider。仓库不包含上述命令所需的 KG、知识索引或运行时
+数据库，它们必须按数据边界文档在本地准备。
 
 启动 Web：
 

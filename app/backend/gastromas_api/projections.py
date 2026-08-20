@@ -72,6 +72,10 @@ PATIENT_UNAVAILABLE_ACTION = "分析暂未完成，请联系医疗机构进行�
 PATIENT_MANUAL_TRIAGE_ACTION = (
     "暂无法确认合适科室，请联系或前往线下医疗机构接受人工分诊。"
 )
+PATIENT_ADVICE_ITEM_LIMIT = 6
+PATIENT_SAFE_MANAGEMENT = (
+    "请由接诊医生结合病史、查体和必要检查确认后续处理方案。"
+)
 _PATIENT_STAGE_BY_INTERNAL: dict[AnalysisStage, PatientAnalysisStage] = {
     "queued": "queued",
     "redacting": "analyzing",
@@ -157,13 +161,16 @@ def to_patient_view(
     analysis: AnalysisResult | None,
     safety: SafetyResult,
 ) -> PatientCaseView:
-    """Project the fixed eleven-field patient allowlist."""
+    """Project the fixed patient-safe allowlist."""
 
     _validate_case_analysis(case, analysis)
     urgency = _highest_urgency(case.base_urgency, safety.urgency)
     status = _effective_status(case.status, analysis)
     department: str | None = None
     action: str | None = None
+    possible_directions: list[str] = []
+    recommended_exams: list[str] = []
+    management: list[str] = []
     safety_notice = ROUTINE_NOTICE
 
     if urgency == "emergency":
@@ -181,6 +188,17 @@ def to_patient_view(
         department = "线下医疗机构"
         action = PATIENT_UNAVAILABLE_ACTION
 
+    if _can_publish_patient_advice(case, analysis, urgency):
+        assert analysis is not None
+        possible_directions = _patient_advice_items(
+            analysis.decisions.diagnoses,
+            analysis.decisions.differential_diagnoses,
+        )
+        recommended_exams = _patient_advice_items(
+            analysis.decisions.recommended_exams
+        )
+        management = [PATIENT_SAFE_MANAGEMENT]
+
     return PatientCaseView(
         id=case.id,
         status=status,
@@ -188,6 +206,9 @@ def to_patient_view(
         urgency=urgency,
         department=department,
         action=action,
+        possible_directions=possible_directions,
+        recommended_exams=recommended_exams,
+        management=management,
         preparation=[PREPARATION_TEXT[code] for code in case.preparation_codes],
         safety_notice=safety_notice,
         job=to_patient_job_view(case.job),
@@ -330,6 +351,41 @@ def _patient_routing(analysis: AnalysisResult) -> tuple[str, str]:
         if safe_department is not None:
             return safe_department, ROUTINE_ACTION
     return "线下医疗机构", PATIENT_MANUAL_TRIAGE_ACTION
+
+
+def _can_publish_patient_advice(
+    case: CaseProjectionSource,
+    analysis: AnalysisResult | None,
+    urgency: Urgency,
+) -> bool:
+    """Release bounded provisional summaries; Critic state controls presentation."""
+
+    return (
+        analysis is not None
+        and case.analysis_status == "succeeded"
+        and urgency != "emergency"
+    )
+
+
+def _patient_advice_items(*groups: object) -> list[str]:
+    """Normalize only short, non-empty strings from explicitly allowed fields."""
+
+    items: list[str] = []
+    seen: set[str] = set()
+    for group in groups:
+        if not isinstance(group, list):
+            continue
+        for value in group:
+            if type(value) is not str:
+                continue
+            normalized = value.strip()
+            if not normalized or len(normalized) > 300 or normalized in seen:
+                continue
+            seen.add(normalized)
+            items.append(normalized)
+            if len(items) == PATIENT_ADVICE_ITEM_LIMIT:
+                return items
+    return items
 
 
 def to_patient_job_view(

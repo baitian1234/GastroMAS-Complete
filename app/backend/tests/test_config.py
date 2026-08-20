@@ -75,6 +75,13 @@ def test_default_runtime_paths_point_to_bundled_and_generated_backend_assets() -
     assert settings.database_path == backend_root / "var/gastromas.sqlite3"
     assert settings.kg_dir == backend_root / "data/kg"
     assert settings.index_dir == backend_root / "var/knowledge-index"
+    assert settings.speech_provider == "qwen3_asr"
+    assert settings.speech_model == "Qwen/Qwen3-ASR-1.7B"
+    assert settings.speech_model_revision is None
+    assert settings.speech_device == "auto"
+    assert settings.speech_compute_type == "default"
+    assert "头晕" in settings.speech_context
+    assert "恶心" in settings.speech_context
 
 
 def test_blank_secret_environment_values_are_treated_as_missing(
@@ -99,10 +106,33 @@ def test_settings_parse_explicit_llm_allowed_hosts_from_env(
 ) -> None:
     monkeypatch.setenv("LLM_BASE_URL", "https://gateway.example/v1")
     monkeypatch.setenv("LLM_ALLOWED_HOSTS", "gateway.example, backup.example")
+    monkeypatch.setenv("GASTROMAS_LLM_SEND_THINKING", "true")
+    monkeypatch.setenv("GASTROMAS_LLM_SEND_REASONING_EFFORT", "true")
+    monkeypatch.setenv("GASTROMAS_LLM_SEND_RESPONSE_FORMAT", "false")
+    monkeypatch.setenv("GASTROMAS_LLM_REQUIRE_PARAMETERS", "true")
 
     settings = Settings.from_env()
 
     assert settings.llm_allowed_hosts == ("gateway.example", "backup.example")
+    assert settings.llm_send_thinking is True
+    assert settings.llm_send_reasoning_effort is True
+    assert settings.llm_send_response_format is False
+    assert settings.llm_require_parameters is True
+
+
+def test_generic_provider_capability_defaults_omit_vendor_extensions() -> None:
+    settings = Settings()
+
+    assert settings.llm_send_thinking is False
+    assert settings.llm_send_reasoning_effort is False
+    assert settings.llm_send_response_format is True
+    assert settings.llm_strict_json_schema is False
+    assert settings.llm_require_parameters is False
+
+
+def test_strict_json_schema_requires_response_format() -> None:
+    with pytest.raises(ValidationError, match="strict JSON schema requires response_format"):
+        Settings(llm_strict_json_schema=True, llm_send_response_format=False)
 
 
 @pytest.mark.parametrize(

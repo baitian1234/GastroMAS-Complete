@@ -176,11 +176,31 @@ class Settings(BaseModel):
     environment: Literal["development", "production"] = "development"
     agent_mode: Literal["agents", "kg_only"] = "agents"
     external_llm_enabled: bool = False
+    critical_agent_mode: Literal["stub", "rules", "llm", "disabled"] = "stub"
+    critical_agent_min_complaint_chars: int = Field(
+        default=8, strict=True, ge=0, le=500
+    )
+    critical_agent_max_clarification_rounds: int = Field(
+        default=5, strict=True, ge=0, le=50
+    )
+    critical_agent_timeout_seconds: float = Field(
+        default=8.0,
+        strict=True,
+        gt=0,
+        le=30,
+        allow_inf_nan=False,
+    )
+    questionnaire_required: bool = False
     llm_base_url: str = "https://api.deepseek.com"
     llm_allowed_hosts: tuple[str, ...] = (DEFAULT_LLM_HOST,)
     llm_model: str = "deepseek-v4-flash"
     llm_thinking: Literal["enabled", "disabled"] = "enabled"
     llm_reasoning_effort: Literal["low", "medium", "high"] = "high"
+    llm_send_thinking: bool = False
+    llm_send_reasoning_effort: bool = False
+    llm_send_response_format: bool = True
+    llm_strict_json_schema: bool = False
+    llm_require_parameters: bool = False
     llm_temperature: float = Field(
         default=0.1,
         strict=True,
@@ -263,6 +283,37 @@ class Settings(BaseModel):
     max_request_body_bytes: int = Field(
         default=262_144, strict=True, ge=65_536, le=10_485_760
     )
+    speech_provider: Literal[
+        "disabled", "qwen3_asr", "faster_whisper"
+    ] = "qwen3_asr"
+    speech_model: str = Field(
+        default="Qwen/Qwen3-ASR-1.7B", min_length=1, max_length=200
+    )
+    speech_model_revision: str | None = Field(
+        default=None,
+        pattern=r"[0-9a-f]{40}",
+    )
+    speech_device: Literal["auto", "cpu", "cuda"] = "auto"
+    speech_compute_type: Literal[
+        "default", "int8", "int8_float16", "float16", "bfloat16", "float32"
+    ] = "default"
+    speech_context: str = Field(
+        default=(
+            "这是患者向医生用带中国地域口音的普通话描述身体不适的录音。"
+            "请逐字忠实转写患者原话，不要总结、改写、推测或补充没有说出的信息。"
+            "常见症状和医学词汇包括：头晕、头痛、肚子疼、胃痛、腹痛、"
+            "上腹痛、下腹痛、右下腹痛、恶心、呕吐、反酸、烧心、腹胀、"
+            "腹泻、便秘、便血、黑便、发热、乏力、食欲不振。"
+        ),
+        min_length=1,
+        max_length=4_000,
+    )
+    speech_max_audio_bytes: int = Field(
+        default=5_242_880, strict=True, ge=65_536, le=9_437_184
+    )
+    speech_max_duration_seconds: int = Field(
+        default=60, strict=True, ge=1, le=300
+    )
     login_rate_limit_attempts: int = Field(default=5, strict=True, ge=1, le=100)
     login_rate_limit_window_seconds: int = Field(
         default=300, strict=True, ge=10, le=86_400
@@ -283,7 +334,7 @@ class Settings(BaseModel):
 
     @field_validator(
         "llm_api_key", "doctor_access_code", "doctor_registration_code",
-        "session_hmac_secret", mode="before"
+        "session_hmac_secret", "speech_model_revision", mode="before"
     )
     @classmethod
     def normalize_blank_secrets(cls, value: object) -> object:
@@ -292,6 +343,14 @@ class Settings(BaseModel):
         if isinstance(value, str) and not value.strip():
             return None
         return value
+
+    @field_validator("speech_context")
+    @classmethod
+    def normalize_speech_context(cls, value: str) -> str:
+        normalized = value.strip()
+        if not normalized or "\x00" in normalized:
+            raise ValueError("speech context must be non-empty text")
+        return normalized
 
     @field_validator("llm_allowed_hosts", mode="before")
     @classmethod
@@ -325,8 +384,12 @@ class Settings(BaseModel):
         "patient_session_ttl_seconds",
         "doctor_session_ttl_seconds",
         "max_request_body_bytes",
+        "speech_max_audio_bytes",
+        "speech_max_duration_seconds",
         "login_rate_limit_attempts",
         "login_rate_limit_window_seconds",
+        "critical_agent_min_complaint_chars",
+        "critical_agent_max_clarification_rounds",
         mode="before",
     )
     @classmethod
@@ -341,6 +404,7 @@ class Settings(BaseModel):
         "llm_retry_base_seconds",
         "llm_max_backoff_seconds",
         "llm_max_retry_after_seconds",
+        "critical_agent_timeout_seconds",
         "analysis_poll_interval_seconds",
         "analysis_heartbeat_seconds",
         "analysis_reaper_interval_seconds",
@@ -377,6 +441,20 @@ class Settings(BaseModel):
             raise ValueError("analysis heartbeat must not exceed one third of the lease")
         if self.analysis_reaper_interval_seconds >= self.analysis_lease_seconds:
             raise ValueError("analysis reaper interval must be shorter than the lease")
+        if self.llm_strict_json_schema and not self.llm_send_response_format:
+            raise ValueError("strict JSON schema requires response_format")
+        if (
+            self.speech_provider == "qwen3_asr"
+            and self.speech_compute_type not in {
+                "default", "float16", "bfloat16", "float32"
+            }
+        ):
+            raise ValueError("Qwen3-ASR requires a floating-point compute type")
+        if (
+            self.speech_provider == "faster_whisper"
+            and self.speech_compute_type == "bfloat16"
+        ):
+            raise ValueError("faster-whisper does not support bfloat16")
         if self.environment == "production":
             self._validate_production_security()
         return self

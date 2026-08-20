@@ -127,6 +127,52 @@ def test_ready_rechecks_worker_health_instead_of_caching_startup_success(
     assert mutation.json()["error"]["code"] == "WORKER_UNAVAILABLE"
 
 
+def test_owned_draft_creation_does_not_depend_on_analysis_worker(
+    tmp_path: Path,
+    real_index_dir: Path,
+) -> None:
+    config = app_settings(tmp_path, real_index_dir)
+    app = create_app(config)
+
+    with TestClient(app) as client:
+        registration = client.post(
+            "/api/v1/auth/patients/register",
+            json={
+                "username": "patient_worker_independent",
+                "password": "PatientWorkerIndependent2026!",
+                "displayName": "测试患者",
+                "phone": "13800000009",
+                "birthDate": "1990-01-02",
+                "sex": "女",
+            },
+            headers={"Origin": ORIGIN},
+        )
+        assert registration.status_code == 201, registration.text
+        csrf = client.cookies.get(config.patient_csrf_cookie)
+        assert csrf is not None
+
+        app.state.context.worker.stop()
+        ready = client.get("/api/v1/health/ready")
+        created = client.post(
+            "/api/v1/patient/me/cases",
+            json={},
+            headers={
+                "Origin": ORIGIN,
+                "X-CSRF-Token": csrf,
+                "Idempotency-Key": (
+                    "OwnedDraftWithoutWorker_8JkL3mN0pQ5rS9tU6vW2xY7zA4bC1"
+                ),
+            },
+        )
+
+    assert ready.status_code == 503
+    assert ready.json()["error"]["code"] == "WORKER_UNAVAILABLE"
+    assert created.status_code == 201, created.text
+    assert created.json()["status"] == "draft"
+    assert created.json()["analysisStatus"] == "not_started"
+    assert created.json()["revision"] == 0
+
+
 def test_worker_fault_still_allows_strict_web_role_session_logout(
     tmp_path: Path,
     real_index_dir: Path,
@@ -408,9 +454,15 @@ def test_ready_database_probe_explicitly_closes_its_snapshot_connection(
         class ConnectionProxy:
             def __init__(self) -> None:
                 self.connection = original_connect()
+                self.is_snapshot = False
 
             def execute(self, *args: object, **kwargs: object) -> object:
+                if args and args[0] == "PRAGMA query_only = ON":
+                    self.is_snapshot = True
                 return self.connection.execute(*args, **kwargs)
+
+            def __getattr__(self, name: str) -> object:
+                return getattr(self.connection, name)
 
             @property
             def in_transaction(self) -> bool:
@@ -421,7 +473,8 @@ def test_ready_database_probe_explicitly_closes_its_snapshot_connection(
 
             def close(self) -> None:
                 self.connection.close()
-                closed.append(True)
+                if self.is_snapshot:
+                    closed.append(True)
 
         monkeypatch.setattr(repository, "connect", ConnectionProxy)
         response = client.get("/api/v1/health/ready")

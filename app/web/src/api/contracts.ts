@@ -63,6 +63,9 @@ export interface ApiPatientCase {
   urgency: ApiUrgency
   department: string | null
   action: string | null
+  possibleDirections: string[]
+  recommendedExams: string[]
+  management: string[]
   preparation: string[]
   safetyNotice: string
   job: ApiPatientAnalysisJob | null
@@ -137,6 +140,75 @@ export interface ApiDoctorProfile {
 
 export interface ApiPatientCaseList {
   items: ApiPatientCase[]
+}
+
+export interface ApiSpeechTranscription {
+  transcriptionId: string
+  text: string
+  language: string
+  durationMs: number
+  status: 'completed'
+}
+
+export interface ApiPatientMedicalRecord {
+  caseId: string
+  patientName: string
+  age: number
+  sex: '男' | '女'
+  chiefComplaint: string
+  /** Accumulated 现病史 (decision B); optional for backward compatibility. */
+  presentIllness?: string
+  updatedAt: string
+  revision: number
+}
+
+export type ApiCriticalAssessmentMode = 'stub' | 'rules' | 'llm' | 'disabled'
+
+export interface ApiMissingDimension {
+  dimension: string
+  reason: string
+}
+
+export interface ApiFollowUpPrompt {
+  id: string
+  dimension: string
+  promptText: string
+  expects: 'free_text' | 'single' | 'multi'
+  options: string[]
+}
+
+export interface ApiCriticalAssessment {
+  caseId: string
+  mode: ApiCriticalAssessmentMode
+  sufficient: boolean
+  missingDimensions: ApiMissingDimension[]
+  followUpPrompts: ApiFollowUpPrompt[]
+  confidence: number
+  agentVersion: string
+  assessedAt: string
+  round: number
+  maxRounds: number
+  notice: string | null
+}
+
+export interface ApiClarificationAnswer {
+  promptId: string
+  value: string
+}
+
+export interface ApiClarificationExchange {
+  id: string
+  caseId: string
+  round: number
+  prompts: ApiFollowUpPrompt[]
+  answers: ApiClarificationAnswer[]
+  appendedPresentIllness: string
+  createdAt: string
+}
+
+export interface ClarificationAnswerInput {
+  promptId: string
+  value: string
 }
 
 export interface ApiCaseAssignment {
@@ -356,6 +428,92 @@ export function isApiPatientCaseList(value: unknown): value is ApiPatientCaseLis
     isArrayOf(value.items, isApiPatientCase)
 }
 
+export function isApiSpeechTranscription(value: unknown): value is ApiSpeechTranscription {
+  return isRecord(value) && hasOnlyKeys(value, [
+    'transcriptionId', 'text', 'language', 'durationMs', 'status',
+  ]) && isUuid(value.transcriptionId) && isString(value.text) &&
+    value.text.trim().length > 0 && value.text.length <= 2_000 &&
+    isString(value.language) && value.language.length >= 2 && value.language.length <= 16 &&
+    Number.isSafeInteger(value.durationMs) &&
+    Number(value.durationMs) >= 0 && Number(value.durationMs) <= 300_000 &&
+    value.status === 'completed'
+}
+
+export function isApiPatientMedicalRecord(value: unknown): value is ApiPatientMedicalRecord {
+  return isRecord(value) &&
+    hasKeysWithin(value, [
+      'caseId', 'patientName', 'age', 'sex', 'chiefComplaint',
+      'presentIllness', 'revision', 'updatedAt',
+    ]) && isUuid(value.caseId) && isString(value.patientName) &&
+    value.patientName.trim().length > 0 && value.patientName.length <= 120 &&
+    Number.isSafeInteger(value.age) && Number(value.age) >= 0 && Number(value.age) <= 150 &&
+    isOneOf(value.sex, ['男', '女']) && isString(value.chiefComplaint) &&
+    value.chiefComplaint.trim().length > 0 && value.chiefComplaint.length <= 500 &&
+    (value.presentIllness === undefined || (
+      isString(value.presentIllness) && value.presentIllness.length <= 8_000
+    )) &&
+    isRevision(value.revision) && isString(value.updatedAt)
+}
+
+const CRITICAL_ASSESSMENT_MODES = new Set<ApiCriticalAssessmentMode>([
+  'stub', 'rules', 'llm', 'disabled',
+])
+const FOLLOW_UP_EXPECTS = new Set<ApiFollowUpPrompt['expects']>([
+  'free_text', 'single', 'multi',
+])
+
+export function isApiMissingDimension(value: unknown): value is ApiMissingDimension {
+  return isRecord(value) && hasOnlyKeys(value, ['dimension', 'reason']) &&
+    isString(value.dimension) && value.dimension.length >= 1 && value.dimension.length <= 64 &&
+    isString(value.reason) && value.reason.length >= 1 && value.reason.length <= 300
+}
+
+export function isApiFollowUpPrompt(value: unknown): value is ApiFollowUpPrompt {
+  return isRecord(value) && hasOnlyKeys(value, [
+    'id', 'dimension', 'promptText', 'expects', 'options',
+  ]) && isString(value.id) && /^[a-z][a-z0-9_]{0,63}$/.test(value.id) &&
+    isString(value.dimension) && value.dimension.length >= 1 && value.dimension.length <= 64 &&
+    isString(value.promptText) && value.promptText.length >= 1 && value.promptText.length <= 500 &&
+    isSetMember(value.expects, FOLLOW_UP_EXPECTS) &&
+    isStringArray(value.options) && value.options.length <= 12
+}
+
+export function isApiCriticalAssessment(value: unknown): value is ApiCriticalAssessment {
+  return isRecord(value) && hasOnlyKeys(value, [
+    'caseId', 'mode', 'sufficient', 'missingDimensions', 'followUpPrompts',
+    'confidence', 'agentVersion', 'assessedAt', 'round', 'maxRounds', 'notice',
+  ]) && isUuid(value.caseId) && isSetMember(value.mode, CRITICAL_ASSESSMENT_MODES) &&
+    typeof value.sufficient === 'boolean' &&
+    isArrayOf(value.missingDimensions, isApiMissingDimension) &&
+    isArrayOf(value.followUpPrompts, isApiFollowUpPrompt) &&
+    (value.sufficient ? value.followUpPrompts.length === 0 : value.followUpPrompts.length > 0) &&
+    typeof value.confidence === 'number' && Number.isFinite(value.confidence) &&
+    Number(value.confidence) >= 0 && Number(value.confidence) <= 1 &&
+    isString(value.agentVersion) && value.agentVersion.length >= 1 &&
+    isString(value.assessedAt) &&
+    Number.isSafeInteger(value.round) && Number(value.round) >= 0 &&
+    Number.isSafeInteger(value.maxRounds) && Number(value.maxRounds) >= 0 &&
+    (value.notice === null || isString(value.notice))
+}
+
+export function isApiClarificationExchange(value: unknown): value is ApiClarificationExchange {
+  return isRecord(value) && hasOnlyKeys(value, [
+    'id', 'caseId', 'round', 'prompts', 'answers',
+    'appendedPresentIllness', 'createdAt',
+  ]) && isUuid(value.id) && isUuid(value.caseId) &&
+    Number.isSafeInteger(value.round) && Number(value.round) >= 1 &&
+    isArrayOf(value.prompts, isApiFollowUpPrompt) &&
+    isArrayOf(value.answers, isApiClarificationAnswer) &&
+    isString(value.appendedPresentIllness) && value.appendedPresentIllness.length <= 8_000 &&
+    isString(value.createdAt)
+}
+
+function isApiClarificationAnswer(value: unknown): value is ApiClarificationAnswer {
+  return isRecord(value) && hasOnlyKeys(value, ['promptId', 'value']) &&
+    isString(value.promptId) && /^[a-z][a-z0-9_]{0,63}$/.test(value.promptId) &&
+    isString(value.value) && value.value.length >= 1 && value.value.length <= 2_000
+}
+
 export function isApiCaseAssignment(value: unknown): value is ApiCaseAssignment {
   if (!isRecord(value)) return false
   const allowed = ['caseId', 'status', 'doctorId', 'doctorName', 'departmentCode', 'assignedAt']
@@ -397,11 +555,14 @@ export function isApiAnalysisAccepted(value: unknown): value is ApiAnalysisAccep
 export function isApiPatientCase(value: unknown): value is ApiPatientCase {
   return isRecord(value) && hasOnlyKeys(value, [
     'id', 'status', 'analysisStatus', 'urgency', 'department', 'action',
-    'preparation', 'safetyNotice', 'job', 'updatedAt', 'revision',
+    'possibleDirections', 'recommendedExams', 'management', 'preparation',
+    'safetyNotice', 'job', 'updatedAt', 'revision',
   ]) && isUuid(value.id) && isSetMember(value.status, CASE_STATUSES) &&
     isSetMember(value.analysisStatus, ANALYSIS_STATUSES) &&
     isSetMember(value.urgency, URGENCIES) && isNullableString(value.department) &&
-    isNullableString(value.action) && isStringArray(value.preparation) &&
+    isNullableString(value.action) && isPatientAdviceArray(value.possibleDirections) &&
+    isPatientAdviceArray(value.recommendedExams) && isPatientAdviceArray(value.management) &&
+    isStringArray(value.preparation) &&
     isString(value.safetyNotice) &&
     (value.job === null || isApiPatientAnalysisJob(value.job)) &&
     isString(value.updatedAt) && isRevision(value.revision)
@@ -606,6 +767,10 @@ function hasOnlyKeys(value: Record<string, unknown>, allowed: readonly string[])
   return keys.length === allowed.length && keys.every((key) => allowed.includes(key))
 }
 
+function hasKeysWithin(value: Record<string, unknown>, allowed: readonly string[]): boolean {
+  return Object.keys(value).every((key) => allowed.includes(key))
+}
+
 function isString(value: unknown): value is string {
   return typeof value === 'string'
 }
@@ -616,6 +781,12 @@ function isNullableString(value: unknown): value is string | null {
 
 function isStringArray(value: unknown): value is string[] {
   return Array.isArray(value) && value.every(isString)
+}
+
+function isPatientAdviceArray(value: unknown): value is string[] {
+  return Array.isArray(value) && value.length <= 10 && value.every((item) =>
+    isString(item) && item.length >= 1 && item.length <= 300 && item.trim() === item
+  )
 }
 
 function isArrayOf<T>(value: unknown, guard: (item: unknown) => item is T): value is T[] {

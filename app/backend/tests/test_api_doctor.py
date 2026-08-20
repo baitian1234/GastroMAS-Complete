@@ -36,6 +36,7 @@ def real_index_dir(tmp_path_factory: pytest.TempPathFactory) -> Path:
 def settings(tmp_path: Path, real_index_dir: Path) -> Settings:
     return Settings(
         agent_mode="kg_only",
+        questionnaire_required=True,
         database_path=tmp_path / "gastromas.sqlite3",
         kg_dir=BACKEND_ROOT / "data/kg",
         index_dir=real_index_dir,

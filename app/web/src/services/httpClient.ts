@@ -75,6 +75,10 @@ export class HttpClient {
     return this.request<T>('POST', path, body, options)
   }
 
+  postForm<T>(path: string, body: FormData, options: HttpRequestOptions<T> = {}): Promise<T> {
+    return this.request<T>('POST', path, body, options, 'form')
+  }
+
   put<T>(path: string, body?: unknown, options: HttpRequestOptions<T> = {}): Promise<T> {
     return this.request<T>('PUT', path, body, options)
   }
@@ -92,6 +96,7 @@ export class HttpClient {
     path: string,
     body: unknown,
     options: HttpRequestOptions<T>,
+    bodyFormat: 'json' | 'form' = 'json',
   ): Promise<T> {
     if (options.signal?.aborted) {
       throw options.signal.reason ?? new DOMException('aborted', 'AbortError')
@@ -107,7 +112,7 @@ export class HttpClient {
     options.signal?.addEventListener('abort', abortFromCaller, { once: true })
 
     const headers = new Headers({ Accept: 'application/json' })
-    if (body !== undefined) headers.set('Content-Type', 'application/json')
+    if (body !== undefined && bodyFormat === 'json') headers.set('Content-Type', 'application/json')
     if (options.idempotencyKey) headers.set('Idempotency-Key', options.idempotencyKey)
     if (options.ifMatch) headers.set('If-Match', options.ifMatch)
     if (MUTATION_METHODS.has(method)) {
@@ -124,7 +129,9 @@ export class HttpClient {
             credentials: 'include',
             headers,
             signal: controller.signal,
-            ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+            ...(body === undefined
+              ? {}
+              : { body: bodyFormat === 'form' ? body as FormData : JSON.stringify(body) }),
           })
         } catch (error) {
           if (timedOut) throw new HttpTimeoutError(timeoutMs)

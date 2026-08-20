@@ -1,5 +1,7 @@
 import { expect, test } from '@playwright/test'
-import { answerRealQuestionnaire, createAnalyzedCase, loginDoctor } from './apiHelpers'
+import { createAnalyzedCase, loginDoctor } from './apiHelpers'
+
+const LEGACY_CASE_ID = '123e4567-e89b-42d3-a456-426614174000'
 
 test('a stale doctor autosave reloads safely and latest edits win', async ({ page, request }) => {
   const caseId = await createAnalyzedCase(request, '并发保存测试病例')
@@ -59,51 +61,17 @@ test('a stale doctor autosave reloads safely and latest edits win', async ({ pag
   expect(savedNotes).toBe('最终版记录')
 })
 
-test('an outcome-unknown submit checks real state instead of submitting twice', async ({ page }) => {
-  let submitCount = 0
-  await page.route('**/api/v1/patient/cases/*/submit', async (route) => {
-    submitCount += 1
-    const response = await route.fetch()
-    await new Promise((resolve) => setTimeout(resolve, 2_500))
-    try {
-      await route.fulfill({ response })
-    } catch {
-      // The browser intentionally timed out after the server accepted the write.
-    }
-  })
-
-  await page.goto('/patient')
-  await page.getByRole('button', { name: '开始导诊' }).click()
-  await answerRealQuestionnaire(page, '请求结果未知测试')
-  await page.getByRole('button', { name: '确认并提交' }).click()
-
-  await expect(page.getByRole('heading', { name: /建议下一步|建议尽快就医|请尽快寻求紧急医疗帮助/ })).toBeVisible({ timeout: 20_000 })
-  expect(submitCount).toBe(1)
+test('legacy questionnaire links redirect to complaint entry', async ({ page }) => {
+  await page.goto(`/patient/triage/${LEGACY_CASE_ID}`)
+  await expect(page).toHaveURL(`/patient/complaint/${LEGACY_CASE_ID}`)
+  await expect(page.getByRole('heading', { name: '请说说您的不舒服' })).toBeVisible()
+  await expect(page.locator('body')).not.toContainText('问卷')
+  await expect(page.locator('body')).not.toContainText('确认并提交')
 })
 
-test('a submit that never reached the API can be retried once from the confirmed draft', async ({ page }) => {
-  let blockedSubmitCount = 0
-  const submitPattern = '**/api/v1/patient/cases/*/submit'
-  await page.route(submitPattern, async (route) => {
-    blockedSubmitCount += 1
-    await new Promise((resolve) => setTimeout(resolve, 2_500))
-    try {
-      await route.abort('failed')
-    } catch {
-      // The browser timeout intentionally aborts this request before it reaches the API.
-    }
-  })
-
-  await page.goto('/patient')
-  await page.getByRole('button', { name: '开始导诊' }).click()
-  await answerRealQuestionnaire(page, '请求未到服务器测试')
-  await page.getByRole('button', { name: '确认并提交' }).click()
-
-  await expect(page.getByRole('heading', { name: '导诊尚未提交' })).toBeVisible({ timeout: 12_000 })
-  expect(blockedSubmitCount).toBe(1)
-  await page.unroute(submitPattern)
-  await page.getByRole('button', { name: '重试提交' }).click()
-  await expect(page.getByRole('heading', {
-    name: /建议下一步|建议尽快就医|请尽快寻求紧急医疗帮助/,
-  })).toBeVisible({ timeout: 20_000 })
+test('the patient result route remains a real status page without restoring the questionnaire', async ({ page }) => {
+  await page.goto(`/patient/result/${LEGACY_CASE_ID}`)
+  await expect(page).toHaveURL(`/patient/result/${LEGACY_CASE_ID}`)
+  await expect(page.getByText('导诊结果')).toBeVisible()
+  await expect(page.locator('body')).not.toContainText('问卷')
 })

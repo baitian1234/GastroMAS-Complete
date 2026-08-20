@@ -39,6 +39,12 @@ export function PatientResult({
 }) {
   const urgent = result.urgency !== 'routine'
   const noticeTone = noticeToneForUrgency(result.urgency)
+  const needsAdviceReview = result.status === 'needs_clinician_review'
+  const showAiAdvice = result.urgency !== 'emergency' && (
+    result.possibleDirections.length > 0 ||
+    result.recommendedExams.length > 0 ||
+    result.management.length > 0
+  )
   return (
     <main className={`patient-page patient-result patient-result--${result.urgency}`}>
       <header className="patient-brand"><Link to="/">GastroMAS</Link><span>导诊结果</span></header>
@@ -50,6 +56,43 @@ export function PatientResult({
           <InlineNotice tone={noticeTone} title={urgent ? '请先注意' : '安全提醒'}>
             {result.safetyNotice}
           </InlineNotice>
+        )}
+        {showAiAdvice && (
+          <section
+            className={`patient-ai-advice${needsAdviceReview ? ' patient-ai-advice--review' : ''}`}
+            aria-labelledby="patient-ai-advice-title"
+          >
+            <div className="patient-ai-advice__heading">
+              <span>AI 辅助分析</span>
+              <h2 id="patient-ai-advice-title">
+                {needsAdviceReview
+                  ? 'AI 初步排查方向 · 等待医生复核'
+                  : '供就医沟通参考'}
+              </h2>
+            </div>
+            {needsAdviceReview ? (
+              <InlineNotice tone="warning" title="当前结果需要医生复核">
+                当前信息不足或存在需要医生核对的内容。以下仅用于帮助医生确定排查方向，
+                不是诊断结论；顺序不代表可能性，请勿据此自行用药、停药或安排检查。
+              </InlineNotice>
+            ) : (
+              <p className="patient-ai-advice__notice">
+                以下内容不是确诊结论，请勿据此自行用药、停药或延误就医。
+              </p>
+            )}
+            {result.possibleDirections.length > 0 && (
+              <AdviceList
+                title={needsAdviceReview ? '可能需要排查的方向' : '可能方向'}
+                items={result.possibleDirections}
+              />
+            )}
+            {result.recommendedExams.length > 0 && (
+              <AdviceList title="建议与医生讨论的检查" items={result.recommendedExams} />
+            )}
+            {result.management.length > 0 && (
+              <AdviceList title="下一步建议" items={result.management} />
+            )}
+          </section>
         )}
         {result.department && (
           <section className="result-line">
@@ -79,6 +122,15 @@ export function PatientResult({
         <p className="patient-footnote">本结果用于就医辅助，不能代替医生诊断。</p>
       </section>
     </main>
+  )
+}
+
+function AdviceList({ title, items }: { title: string; items: string[] }) {
+  return (
+    <section className="patient-ai-advice__group">
+      <h3>{title}</h3>
+      <ul>{items.map((item) => <li key={item}>{item}</li>)}</ul>
+    </section>
   )
 }
 
@@ -188,6 +240,16 @@ export function PatientResultPage() {
     let active = true
     const controller = new AbortController()
 
+    const loadAssignmentBestEffort = async () => {
+      if (!service.getCaseAssignment) return
+      try {
+        const nextAssignment = await service.getCaseAssignment(caseId)
+        if (active) setAssignment(nextAssignment)
+      } catch {
+        if (active) setAssignment(null)
+      }
+    }
+
     const showUnknown = (reason: unknown) => {
       if (!active || controller.signal.aborted) return
       setError(safeErrorNotice(reason))
@@ -197,6 +259,7 @@ export function PatientResultPage() {
     const run = async () => {
       setPhase('loading')
       setError(null)
+      setAssignment(null)
       try {
         let latest = await service.getPatientCase(caseId)
         if (!active) return
@@ -207,8 +270,8 @@ export function PatientResultPage() {
           return
         }
         if (isReady(latest)) {
-          if (service.getCaseAssignment) setAssignment(await service.getCaseAssignment(caseId))
           setPhase('ready')
+          void loadAssignmentBestEffort()
           return
         }
         if (isFailed(latest)) {
@@ -248,8 +311,8 @@ export function PatientResultPage() {
           if (!active) return
           setResult(latest)
           if (isReady(latest)) {
-            if (service.getCaseAssignment) setAssignment(await service.getCaseAssignment(caseId))
             setPhase('ready')
+            void loadAssignmentBestEffort()
             return
           }
           if (isFailed(latest)) {

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from typing import Literal, Self, TypeAlias
+from typing import Annotated, Literal, Self, TypeAlias
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -30,6 +30,10 @@ AnalysisStatus: TypeAlias = Literal[
 Urgency: TypeAlias = Literal["routine", "priority", "emergency"]
 QuestionType: TypeAlias = Literal["text", "integer", "single", "multi", "duration"]
 AnswerValue: TypeAlias = str | int | float | list[str]
+PatientAdviceText: TypeAlias = Annotated[
+    str,
+    Field(min_length=1, max_length=300),
+]
 JobStatus: TypeAlias = Literal["queued", "running", "succeeded", "failed", "cancelled"]
 AnalysisStage: TypeAlias = Literal[
     "queued",
@@ -313,7 +317,7 @@ class PatientAnalysisJobView(_JobIdentityView):
 
 
 class PatientCaseView(StrictContract):
-    """Patient-safe projection that deliberately excludes clinical reasoning."""
+    """Patient-safe projection with bounded advice and no clinical reasoning."""
 
     id: str
     status: CaseStatus
@@ -321,6 +325,9 @@ class PatientCaseView(StrictContract):
     urgency: Urgency
     department: str | None
     action: str | None
+    possible_directions: list[PatientAdviceText] = Field(max_length=10)
+    recommended_exams: list[PatientAdviceText] = Field(max_length=10)
+    management: list[PatientAdviceText] = Field(max_length=10)
     preparation: list[str]
     safety_notice: str
     job: PatientAnalysisJobView | None

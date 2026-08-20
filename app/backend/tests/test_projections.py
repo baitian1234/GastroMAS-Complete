@@ -183,6 +183,12 @@ def analysis_result(*, needs_review: bool = False) -> AnalysisResult:
     )
 
 
+def publishable_analysis() -> AnalysisResult:
+    analysis = analysis_result()
+    critic = analysis.critic.model_copy(update={"flags": [], "missing_info": []})
+    return analysis.model_copy(update={"critic": critic})
+
+
 def recursive_keys(value: object) -> set[str]:
     if isinstance(value, dict):
         return set(value) | {
@@ -249,7 +255,7 @@ def test_base_priority_and_emergency_always_outrank_agent_output() -> None:
     assert emergency.urgency == "emergency"
 
 
-def test_patient_needs_review_gets_conservative_action_without_reasoning() -> None:
+def test_patient_needs_review_gets_provisional_advice_without_reasoning() -> None:
     patient = to_patient_view(
         case_source(), analysis_result(needs_review=True), SafetyResult.routine()
     )
@@ -257,7 +263,15 @@ def test_patient_needs_review_gets_conservative_action_without_reasoning() -> No
 
     assert patient.status == "needs_clinician_review"
     assert "医生复核" in (patient.action or "")
-    assert "待医生确认的消化道出血" not in str(payload)
+    assert patient.possible_directions == [
+        "待医生确认的消化道出血",
+        "下消化道出血",
+    ]
+    assert patient.recommended_exams == ["血常规", "胃镜检查"]
+    assert patient.management == [
+        "请由接诊医生结合病史、查体和必要检查确认后续处理方案。"
+    ]
+    assert "缺少血常规" not in str(payload)
     keys = {key.lower() for key in recursive_keys(payload)}
     assert not any(
         fragment in key
@@ -274,12 +288,150 @@ def test_patient_contract_field_set_does_not_expand() -> None:
         "urgency",
         "department",
         "action",
+        "possible_directions",
+        "recommended_exams",
+        "management",
         "preparation",
         "safety_notice",
         "job",
         "updated_at",
         "revision",
     }
+
+
+def test_patient_success_projection_publishes_only_bounded_decision_summaries() -> None:
+    analysis = publishable_analysis()
+    decisions = analysis.decisions.model_copy(
+        update={
+            "diagnoses": ["方向A", "方向A", "方向B"],
+            "differential_diagnoses": [
+                "方向B",
+                *[f"鉴别方向{index}" for index in range(1, 11)],
+            ],
+            "recommended_exams": ["血常规", "血常规", "胃镜检查"],
+            "management": ["PRIVATE_MODEL_MANAGEMENT"],
+            "reasoning_paths": [
+                ReasoningPath(
+                    evidence=["PRIVATE_EVIDENCE"],
+                    mechanism="PRIVATE_MECHANISM",
+                    decision="PRIVATE_REASONING_DECISION",
+                    confidence=0.99,
+                )
+            ],
+        }
+    )
+    patient = to_patient_view(
+        case_source(),
+        analysis.model_copy(update={"decisions": decisions}),
+        SafetyResult.routine(),
+    )
+    payload = patient.model_dump(mode="json")
+
+    assert patient.possible_directions == [
+        "方向A",
+        "方向B",
+        *[f"鉴别方向{index}" for index in range(1, 5)],
+    ]
+    assert patient.recommended_exams == ["血常规", "胃镜检查"]
+    assert patient.management == [
+        "请由接诊医生结合病史、查体和必要检查确认后续处理方案。"
+    ]
+    assert len(patient.possible_directions) == 6
+    serialized = str(payload)
+    for private in (
+        "PRIVATE_EVIDENCE",
+        "PRIVATE_MECHANISM",
+        "PRIVATE_REASONING_DECISION",
+        "PRIVATE_MODEL_MANAGEMENT",
+        "confidence",
+        "provenance",
+    ):
+        assert private not in serialized
+
+
+def test_patient_advice_drops_blank_oversized_and_non_string_items() -> None:
+    analysis = publishable_analysis()
+    decisions = analysis.decisions.model_copy(
+        update={
+            "diagnoses": ["  方向A  ", "   ", "超" * 301, 7],
+            "differential_diagnoses": ["方向A", "方向B"],
+            "recommended_exams": ["  血常规  ", "", "检" * 301, None],
+            "management": ["PRIVATE_MODEL_MANAGEMENT"],
+        }
+    )
+
+    patient = to_patient_view(
+        case_source(),
+        analysis.model_copy(update={"decisions": decisions}),
+        SafetyResult.routine(),
+    )
+
+    assert patient.possible_directions == ["方向A", "方向B"]
+    assert patient.recommended_exams == ["血常规"]
+    assert "PRIVATE_MODEL_MANAGEMENT" not in patient.model_dump_json()
+
+
+@pytest.mark.parametrize(
+    "flag_type",
+    ["safety", "reasoning_gap", "missing_evidence", "conflict", "overdiagnosis"],
+)
+def test_patient_advice_remains_provisional_for_critic_flags(
+    flag_type: str,
+) -> None:
+    analysis = publishable_analysis()
+    critic = analysis.critic.model_copy(
+        update={"flags": [CriticFlag(type=flag_type, message="需要医生复核")]}
+    )
+
+    patient = to_patient_view(
+        case_source(),
+        analysis.model_copy(update={"critic": critic}),
+        SafetyResult.routine(),
+    )
+
+    assert patient.possible_directions == [
+        "待医生确认的消化道出血",
+        "下消化道出血",
+    ]
+    assert patient.recommended_exams == ["血常规", "胃镜检查"]
+    assert patient.management == [
+        "请由接诊医生结合病史、查体和必要检查确认后续处理方案。"
+    ]
+    assert "需要医生复核" not in patient.model_dump_json()
+
+
+def test_patient_advice_remains_provisional_when_critic_has_missing_info() -> None:
+    analysis = publishable_analysis()
+    critic = analysis.critic.model_copy(update={"missing_info": ["仍缺少血常规"]})
+
+    patient = to_patient_view(
+        case_source(),
+        analysis.model_copy(update={"critic": critic}),
+        SafetyResult.routine(),
+    )
+
+    assert patient.possible_directions == [
+        "待医生确认的消化道出血",
+        "下消化道出血",
+    ]
+    assert patient.recommended_exams == ["血常规", "胃镜检查"]
+    assert patient.management == [
+        "请由接诊医生结合病史、查体和必要检查确认后续处理方案。"
+    ]
+    assert "仍缺少血常规" not in patient.model_dump_json()
+
+
+def test_emergency_projection_withholds_ai_advice_even_after_success() -> None:
+    patient = to_patient_view(
+        case_source(),
+        publishable_analysis(),
+        evaluate_red_flags(["hematemesis"]),
+    )
+
+    assert patient.department == "急诊科"
+    assert patient.possible_directions == []
+    assert patient.recommended_exams == []
+    assert patient.management == []
 
 
 def test_queue_is_minimal_anonymous_and_accepts_unknown_age_and_sex() -> None:

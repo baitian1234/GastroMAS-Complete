@@ -13,7 +13,7 @@ test('locked viewport has no horizontal overflow and keeps its main action visib
     }
   } else {
     await page.goto('/patient')
-    await expect(page.getByRole('button', { name: '开始导诊' })).toBeVisible()
+    await expect(page.getByRole('button', { name: '登录患者端' })).toBeVisible()
   }
 
   const dimensions = await page.evaluate(() => ({

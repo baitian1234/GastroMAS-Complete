@@ -2,6 +2,8 @@ import type {
   ApiAnalysisAccepted,
   ApiAccountIdentity,
   ApiPatientProfile,
+  ApiPatientMedicalRecord,
+  ApiSpeechTranscription,
   ApiDoctorProfile,
   ApiPatientCaseList,
   ApiCaseAssignment,
@@ -18,6 +20,8 @@ import type {
   ApiPatientCase,
   ApiQuestionnaire,
   ApiRevision,
+  ApiCriticalAssessment,
+  ApiClarificationExchange,
   DoctorCaseFilters,
   FeedbackInput,
   RevisionInput,
@@ -26,6 +30,8 @@ import {
   isApiAnalysisAccepted,
   isApiAccountIdentity,
   isApiPatientProfile,
+  isApiPatientMedicalRecord,
+  isApiSpeechTranscription,
   isApiDoctorProfile,
   isApiPatientCaseList,
   isApiCaseAssignment,
@@ -39,7 +45,10 @@ import {
   isApiPatientBootstrap,
   isApiPatientCase,
   isApiRevision,
+  isApiCriticalAssessment,
+  isApiClarificationExchange,
 } from '../api/contracts'
+import { ApiProblemError } from '../api/problem'
 import type {
   ConsultationRecord,
   DoctorCaseView,
@@ -48,10 +57,13 @@ import type {
   TriageAnswer,
 } from '../domain/triage/types'
 import type {
+  ClarificationInput,
   DoctorProfileUpdateInput,
   DoctorRegistrationInput,
+  PatientIntakeInput,
   PatientProfileUpdateInput,
   PatientRegistrationInput,
+  PatientSpeechRecording,
   RemoteTriageService,
 } from './TriageService'
 import { HttpClient } from './httpClient'
@@ -139,6 +151,107 @@ export class ApiTriageService implements RemoteTriageService {
     )
     this.rememberPatientCase(patientCase)
     return patientCase.id
+  }
+
+  async transcribePatientSpeech(
+    caseId: string,
+    recording: PatientSpeechRecording,
+  ): Promise<ApiSpeechTranscription> {
+    const form = new FormData()
+    form.append('audio', recording.audio, recordingFilename(recording.audio.type))
+    form.append('language', recording.language)
+    form.append('durationMs', String(recording.durationMs))
+    return await this.client.postForm<ApiSpeechTranscription>(
+      `/patient/cases/${encodeURIComponent(caseId)}/speech/transcriptions`,
+      form,
+      {
+        idempotencyKey: this.createOperationId(),
+        timeoutMs: 120_000,
+        validate: isApiSpeechTranscription,
+      },
+    )
+  }
+
+  async savePatientIntake(
+    caseId: string,
+    input: PatientIntakeInput,
+  ): Promise<ApiPatientMedicalRecord> {
+    const state = await this.ensurePatientResume(caseId)
+    const operationId = this.patientOperationId(caseId, `intake:${state.revision}`)
+    const record = await this.client.put<ApiPatientMedicalRecord>(
+      `/patient/cases/${encodeURIComponent(caseId)}/intake`,
+      { ...input, expectedRevision: state.revision },
+      {
+        idempotencyKey: operationId,
+        ifMatch: state.etag ?? caseEtag(caseId, state.revision),
+        validate: isApiPatientMedicalRecord,
+      },
+    )
+    this.rememberPatientRevision(caseId, record.revision)
+    return structuredClone(record)
+  }
+
+  async getPatientMedicalRecord(caseId: string): Promise<ApiPatientMedicalRecord> {
+    const record = await this.client.get<ApiPatientMedicalRecord>(
+      `/patient/cases/${encodeURIComponent(caseId)}/medical-record`,
+      { validate: isApiPatientMedicalRecord },
+    )
+    this.rememberPatientRevision(caseId, record.revision)
+    return structuredClone(record)
+  }
+
+  async assessCriticalCase(
+    caseId: string,
+    signal?: AbortSignal,
+  ): Promise<ApiCriticalAssessment> {
+    const state = await this.ensurePatientResume(caseId)
+    const operationId = this.patientOperationId(caseId, `assess:${state.revision}`)
+    const assessment = await this.client.post<ApiCriticalAssessment>(
+      `/patient/cases/${encodeURIComponent(caseId)}/critical-assessment`,
+      {},
+      { idempotencyKey: operationId, signal, validate: isApiCriticalAssessment },
+    )
+    return structuredClone(assessment)
+  }
+
+  async getLatestCriticalAssessment(
+    caseId: string,
+    signal?: AbortSignal,
+  ): Promise<ApiCriticalAssessment | null> {
+    try {
+      const assessment = await this.client.get<ApiCriticalAssessment>(
+        `/patient/cases/${encodeURIComponent(caseId)}/critical-assessment`,
+        { signal, validate: isApiCriticalAssessment },
+      )
+      return structuredClone(assessment)
+    } catch (error) {
+      // No assessment stored yet (and not disabled-mode, which is synthesised
+      // server-side) — treat as "no verdict" rather than a hard failure.
+      if (error instanceof ApiProblemError && error.status === 404) return null
+      throw error
+    }
+  }
+
+  async saveClarification(
+    caseId: string,
+    input: ClarificationInput,
+  ): Promise<ApiClarificationExchange> {
+    const state = await this.ensurePatientResume(caseId)
+    const operationId = this.patientOperationId(caseId, `clarify:${state.revision}`)
+    const exchange = await this.client.put<ApiClarificationExchange>(
+      `/patient/cases/${encodeURIComponent(caseId)}/clarification`,
+      { expectedRevision: state.revision, answers: input.answers },
+      {
+        idempotencyKey: operationId,
+        ifMatch: state.etag ?? caseEtag(caseId, state.revision),
+        validate: isApiClarificationExchange,
+      },
+    )
+    // The exchange body carries no case revision; refresh the resume from the
+    // medical record so the next mutation's If-Match is current (the case
+    // revision advanced when the present illness was appended, decision B).
+    await this.getPatientMedicalRecord(caseId)
+    return structuredClone(exchange)
   }
 
   async getCaseAssignment(caseId: string): Promise<ApiCaseAssignment> {
@@ -507,6 +620,9 @@ function toPatientCaseView(value: ApiPatientCase): PatientCaseView {
     department: value.department,
     urgency: value.urgency,
     action: value.action,
+    possibleDirections: [...value.possibleDirections],
+    recommendedExams: [...value.recommendedExams],
+    management: [...value.management],
     preparation: [...value.preparation],
     safetyNotice: value.safetyNotice,
     job: value.job ? structuredClone(value.job) : null,
@@ -595,4 +711,11 @@ function toDoctorCaseView(detail: ApiDoctorCaseDetail): DoctorCaseView {
     updatedAt: value.updatedAt,
     revision: value.revision,
   }
+}
+
+function recordingFilename(mimeType: string): string {
+  if (mimeType.includes('mp4')) return 'complaint.m4a'
+  if (mimeType.includes('ogg')) return 'complaint.ogg'
+  if (mimeType.includes('wav')) return 'complaint.wav'
+  return 'complaint.webm'
 }

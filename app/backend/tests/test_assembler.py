@@ -603,6 +603,33 @@ def test_non_draft_case_requires_all_required_answers_and_matching_case_fields(
         )
 
 
+def test_emr_only_projection_allows_core_profile_and_complaint_without_questionnaire(
+    repository: Repository,
+) -> None:
+    from gastromas_api.assembler import ProjectionAssembler
+
+    _, submitted = _submitted(repository)
+    with repository.transaction() as connection:
+        connection.execute(
+            """DELETE FROM answers
+               WHERE case_id = ?
+                 AND question_id NOT IN ('age', 'sex', 'chief_complaint')""",
+            (submitted.case.id,),
+        )
+
+    assembler = ProjectionAssembler(
+        repository,
+        questionnaire_required=False,
+    )
+    view = assembler.build_patient_case(
+        submitted.case.id,
+        _principal(submitted.case.id),
+    )
+
+    assert view.id == submitted.case.id
+    assert view.analysis_status == "queued"
+
+
 @pytest.mark.parametrize(
     ("column", "value"),
     [("age", 7), ("sex", "男"), ("chief_complaint", "被篡改的主诉")],

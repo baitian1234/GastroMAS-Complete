@@ -8,10 +8,24 @@ import json
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import timedelta
-from typing import AsyncIterator
+from typing import AsyncIterator, Literal
+from uuid import uuid4
 
-from fastapi import Depends, FastAPI, Header, Query, Request, Response, status
+from fastapi import (
+    Depends,
+    FastAPI,
+    File,
+    Form,
+    Header,
+    Query,
+    Request,
+    Response,
+    UploadFile,
+    status,
+)
 from fastapi.middleware.cors import CORSMiddleware
+from starlette.concurrency import run_in_threadpool
+from starlette.formparsers import MultiPartParser
 from starlette.types import Message, Receive, Scope, Send
 
 from .agent.kg_only import KG_ONLY_AGENT_VERSION, KgOnlyRuntime
@@ -23,9 +37,12 @@ from .api_models import (
     AnswersView,
     CompleteConsultationRequest,
     CaseAssignmentView,
+    ClarificationAnswerView,
+    ClarificationExchangeView,
     CreatePatientCaseRequest,
     CreateFeedbackRequest,
     CreateRevisionRequest,
+    CriticalAssessmentView,
     DoctorCaseDetailView,
     DoctorProfileView,
     DoctorProfileUpdateRequest,
@@ -38,9 +55,13 @@ from .api_models import (
     KgHealthView,
     LiveHealthView,
     MetaView,
+    MissingDimensionView,
+    FollowUpPromptView,
     MiniDoctorIdentityView,
     MiniPatientCaseCreatedView,
     PatientCaseListView,
+    PatientIntakeRequest,
+    PatientMedicalRecordView,
     PatientProfileView,
     PatientProfileUpdateRequest,
     PasswordChangeRequest,
@@ -50,7 +71,9 @@ from .api_models import (
     RetryAnalysisRequest,
     RuntimeVersionView,
     SaveAnswersRequest,
+    SaveClarificationRequest,
     SaveConsultationRequest,
+    SpeechTranscriptionView,
     StartConsultationRequest,
     SubmitCaseRequest,
     RevisionView,
@@ -76,6 +99,14 @@ from .http_security import (
     validate_if_match,
 )
 from .problems import ProblemException, build_problem
+from .patient_intake import PatientIntakeError, PatientMedicalRecord
+from .agent.critical_contract import (
+    ClarificationAnswer,
+    ClarificationExchange,
+    CriticalAssessment,
+    FollowUpPrompt,
+    MissingDimension,
+)
 from .repository import (
     ConsultationDraft,
     DoctorQueueStatus,
@@ -83,8 +114,30 @@ from .repository import (
     RepositoryDataError,
     RepositoryStateError,
 )
-from .runtime_factory import RuntimeBundle, RuntimeFactoryError, build_runtime
+from .runtime_factory import (
+    RuntimeBundle,
+    RuntimeFactoryError,
+    build_critical_agent,
+    build_diagnosis_agent,
+    build_runtime,
+)
 from .service import CaseService
+from .speech import (
+    DEFAULT_QWEN3_ASR_MODEL,
+    DEFAULT_QWEN3_ASR_REVISION,
+    DisabledSpeechToTextProvider,
+    FasterWhisperProvider,
+    Qwen3AsrProvider,
+    SPEECH_AUDIO_INVALID,
+    SPEECH_AUDIO_TOO_LARGE,
+    SPEECH_AUDIO_TOO_LONG,
+    SPEECH_NO_SPEECH,
+    SPEECH_REQUEST_INVALID,
+    SPEECH_TRANSCRIPT_TOO_LONG,
+    SpeechToTextError,
+    SpeechToTextProvider,
+    validate_audio_upload,
+)
 from .worker import AnalysisWorker, WorkerError
 from .contracts import Answer
 from .contracts import PatientAnalysisJobView, PatientCaseView
@@ -199,6 +252,7 @@ class ApplicationContext:
     assembler: ProjectionAssembler | None = None
     runtime_bundle: RuntimeBundle | None = None
     worker: AnalysisWorker | None = None
+    speech_provider: SpeechToTextProvider | None = None
     startup_error: str | None = None
     accepting_mutations: bool = False
 
@@ -224,15 +278,45 @@ def _auth_service(repository: Repository, settings: Settings) -> AuthService:
     )
 
 
+def _speech_provider(settings: Settings) -> SpeechToTextProvider:
+    if settings.speech_provider == "disabled":
+        return DisabledSpeechToTextProvider()
+    common_options = {
+        "model_size_or_path": settings.speech_model,
+        "device": settings.speech_device,
+        "compute_type": settings.speech_compute_type,
+        "max_audio_bytes": settings.speech_max_audio_bytes,
+        "max_duration_seconds": float(settings.speech_max_duration_seconds),
+    }
+    if settings.speech_provider == "qwen3_asr":
+        model_revision = settings.speech_model_revision
+        if model_revision is None and settings.speech_model == DEFAULT_QWEN3_ASR_MODEL:
+            model_revision = DEFAULT_QWEN3_ASR_REVISION
+        return Qwen3AsrProvider(
+            **common_options,
+            model_revision=model_revision,
+            medical_context=settings.speech_context,
+        )
+    return FasterWhisperProvider(**common_options)
+
+
 def _startup(
     settings: Settings,
     injected_runtime: RuntimeBundle | None,
+    injected_speech_provider: SpeechToTextProvider | None,
 ) -> ApplicationContext:
-    context = ApplicationContext(settings=settings, runtime_bundle=injected_runtime)
+    context = ApplicationContext(
+        settings=settings,
+        runtime_bundle=injected_runtime,
+        speech_provider=injected_speech_provider or _speech_provider(settings),
+    )
     try:
         context.repository = Repository(settings.database_path)
-        context.case_service = CaseService(context.repository)
-        context.assembler = ProjectionAssembler(context.repository)
+        context.case_service = CaseService(context.repository, settings=settings)
+        context.assembler = ProjectionAssembler(
+            context.repository,
+            questionnaire_required=settings.questionnaire_required,
+        )
     except (RepositoryDataError, sqlite3.Error, OSError):
         context.startup_error = "DATABASE_UNAVAILABLE"
         return context
@@ -254,10 +338,19 @@ def _startup(
         return context
 
     try:
+        critical_agent = build_critical_agent(
+            settings, provider=context.runtime_bundle.provider
+        )
+        context.case_service.critical_agent = critical_agent
+    except RuntimeFactoryError as error:
+        context.startup_error = error.code
+        return context
+
+    try:
         context.auth_service = _auth_service(context.repository, settings)
         context.worker = AnalysisWorker(
             context.case_service,
-            context.runtime_bundle.runtime,  # type: ignore[arg-type]
+            build_diagnosis_agent(context.runtime_bundle.runtime),  # type: ignore[arg-type]
             concurrency=settings.analysis_workers,
             lease_seconds=settings.analysis_lease_seconds,
             heartbeat_seconds=settings.analysis_heartbeat_seconds,
@@ -474,6 +567,88 @@ def _patient_services(
     return context, context.case_service, context.assembler
 
 
+def _medical_record_view(record: PatientMedicalRecord) -> PatientMedicalRecordView:
+    return PatientMedicalRecordView(
+        case_id=record.case_id,
+        patient_name=record.patient_name,
+        age=record.age,
+        sex=record.sex,
+        chief_complaint=record.chief_complaint,
+        present_illness=record.present_illness,
+        revision=record.revision,
+        updated_at=record.updated_at,
+    )
+
+
+def _missing_dimension_view(dimension: MissingDimension) -> MissingDimensionView:
+    return MissingDimensionView(
+        dimension=dimension.dimension, reason=dimension.reason,
+    )
+
+
+def _follow_up_prompt_view(prompt: FollowUpPrompt) -> FollowUpPromptView:
+    return FollowUpPromptView(
+        id=prompt.id,
+        dimension=prompt.dimension,
+        prompt_text=prompt.prompt_text,
+        expects=prompt.expects,
+        options=list(prompt.options),
+    )
+
+
+def _critical_assessment_view(
+    assessment: CriticalAssessment,
+) -> CriticalAssessmentView:
+    return CriticalAssessmentView(
+        case_id=assessment.case_id,
+        mode=assessment.mode,
+        sufficient=assessment.sufficient,
+        missing_dimensions=[
+            _missing_dimension_view(d) for d in assessment.missing_dimensions
+        ],
+        follow_up_prompts=[
+            _follow_up_prompt_view(p) for p in assessment.follow_up_prompts
+        ],
+        confidence=assessment.confidence,
+        agent_version=assessment.agent_version,
+        assessed_at=assessment.assessed_at,
+        round=assessment.round,
+        max_rounds=assessment.max_rounds,
+        notice=assessment.notice,
+    )
+
+
+def _clarification_exchange_view(
+    exchange: ClarificationExchange,
+) -> ClarificationExchangeView:
+    return ClarificationExchangeView(
+        id=exchange.id,
+        case_id=exchange.case_id,
+        round=exchange.round,
+        prompts=[_follow_up_prompt_view(p) for p in exchange.prompts],
+        answers=[
+            ClarificationAnswerView(prompt_id=a.prompt_id, value=a.value)
+            for a in exchange.answers
+        ],
+        appended_present_illness=exchange.appended_present_illness,
+        created_at=exchange.created_at,
+    )
+
+
+def _speech_problem(error: SpeechToTextError) -> ProblemException:
+    if error.code == SPEECH_AUDIO_INVALID:
+        return ProblemException("UNSUPPORTED_AUDIO")
+    if error.code == SPEECH_AUDIO_TOO_LARGE:
+        return ProblemException("PAYLOAD_TOO_LARGE")
+    if error.code == SPEECH_AUDIO_TOO_LONG:
+        return ProblemException("AUDIO_TOO_LONG")
+    if error.code == SPEECH_NO_SPEECH:
+        return ProblemException("NO_SPEECH_DETECTED")
+    if error.code in {SPEECH_REQUEST_INVALID, SPEECH_TRANSCRIPT_TOO_LONG}:
+        return ProblemException("VALIDATION_ERROR")
+    return ProblemException("SPEECH_UNAVAILABLE")
+
+
 def _set_patient_web_cookies(
     response: Response,
     *,
@@ -621,14 +796,29 @@ def _login_rate_key(request: Request) -> str:
 def create_app(
     settings: Settings | None = None,
     runtime: RuntimeBundle | None = None,
+    speech_provider: SpeechToTextProvider | None = None,
 ) -> FastAPI:
     """Create one single-process API application with one persistent worker."""
 
     selected_settings = settings or Settings.from_env()
+    speech_request_body_limit = min(
+        max(
+            selected_settings.max_request_body_bytes,
+            selected_settings.speech_max_audio_bytes + 65_536,
+        ),
+        10_485_760,
+    )
+    # Starlette's UploadFile normally spills after 1 MiB. API middleware already
+    # bounds this one route, so raise the spool threshold to keep clinical audio
+    # in memory until it is released after transcription.
+    MultiPartParser.spool_max_size = max(
+        MultiPartParser.spool_max_size,
+        speech_request_body_limit + 1,
+    )
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-        context = _startup(selected_settings, runtime)
+        context = _startup(selected_settings, runtime, speech_provider)
         app.state.context = context
         try:
             yield
@@ -655,6 +845,7 @@ def create_app(
                 context.assembler = None
                 context.case_service = None
                 context.repository = None
+                context.speech_provider = None
 
     app = FastAPI(
         title="GastroAgent API",
@@ -1000,7 +1191,7 @@ def create_app(
         payload: CreatePatientCaseRequest,
         request: Request,
         response: Response,
-        principal: PatientPrincipal = Depends(_patient_mutation),
+        principal: PatientPrincipal = Depends(_patient_session_mutation),
         idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
     ) -> PatientCaseView:
         del payload
@@ -1156,6 +1347,237 @@ def create_app(
         view = assembler.build_patient_answers(case_id, principal)
         response.headers["ETag"] = strong_case_etag(case_id, view.revision)
         return view
+
+    @app.post(
+        "/api/v1/patient/cases/{case_id}/speech/transcriptions",
+        response_model=SpeechTranscriptionView,
+    )
+    async def transcribe_patient_speech(
+        case_id: str,
+        request: Request,
+        audio: UploadFile = File(...),
+        language: Literal["zh-CN"] = Form(default="zh-CN"),
+        duration_ms: int = Form(
+            default=0,
+            alias="durationMs",
+            ge=0,
+            le=300_000,
+        ),
+        principal: PatientPrincipal = Depends(_patient_session_mutation),
+        idempotency_key: str | None = Header(
+            default=None,
+            alias="Idempotency-Key",
+        ),
+    ) -> SpeechTranscriptionView:
+        context, _service, assembler = _patient_services(request)
+        require_idempotency_key(idempotency_key)
+        assembler.build_patient_case(case_id, principal)
+        provider = context.speech_provider
+        if provider is None:
+            raise ProblemException("SPEECH_UNAVAILABLE")
+        mime_type = audio.content_type or ""
+        try:
+            payload = await audio.read(context.settings.speech_max_audio_bytes + 1)
+        finally:
+            await audio.close()
+        try:
+            validate_audio_upload(
+                payload,
+                mime_type,
+                max_bytes=context.settings.speech_max_audio_bytes,
+            )
+            result = await run_in_threadpool(
+                provider.transcribe,
+                payload,
+                mime_type=mime_type,
+                language=language,
+                duration_seconds=(duration_ms / 1_000 if duration_ms else None),
+            )
+        except SpeechToTextError as error:
+            raise _speech_problem(error) from None
+        finally:
+            payload = b""
+        return SpeechTranscriptionView(
+            transcription_id=str(uuid4()),
+            text=result.text,
+            language=result.language,
+            duration_ms=round(result.duration_seconds * 1_000),
+        )
+
+    @app.put(
+        "/api/v1/patient/cases/{case_id}/intake",
+        response_model=PatientMedicalRecordView,
+    )
+    async def save_patient_intake(
+        case_id: str,
+        payload: PatientIntakeRequest,
+        request: Request,
+        response: Response,
+        principal: PatientPrincipal = Depends(_patient_session_mutation),
+        if_match: str | None = Header(default=None, alias="If-Match"),
+        idempotency_key: str | None = Header(
+            default=None,
+            alias="Idempotency-Key",
+        ),
+    ) -> PatientMedicalRecordView:
+        context, service, assembler = _patient_services(request)
+        assembler.build_patient_case(case_id, principal)
+        if principal.account_id is None:
+            raise ProblemException("AUTHENTICATION_FAILED")
+        _set_version_context(
+            request,
+            case_id=case_id,
+            submitted_revision=payload.expected_revision,
+        )
+        validate_if_match(
+            if_match,
+            case_id=case_id,
+            expected_revision=payload.expected_revision,
+        )
+        key = require_idempotency_key(idempotency_key)
+        try:
+            record = service.save_patient_intake(
+                case_id,
+                principal.account_id,
+                payload.chief_complaint,
+                payload.expected_revision,
+                idempotency_key=key,
+                source=payload.source,
+                transcription_id=payload.transcription_id,
+                request_id=_request_id(request),
+            )
+        except PatientIntakeError as error:
+            raise ProblemException(error.code) from None
+        view = _medical_record_view(record)
+        response.headers["ETag"] = strong_case_etag(case_id, view.revision)
+        return view
+
+    @app.get(
+        "/api/v1/patient/cases/{case_id}/medical-record",
+        response_model=PatientMedicalRecordView,
+    )
+    async def get_patient_medical_record(
+        case_id: str,
+        request: Request,
+        response: Response,
+        principal: PatientPrincipal = Depends(_patient_read),
+    ) -> PatientMedicalRecordView:
+        _context, service, assembler = _patient_services(request)
+        assembler.build_patient_case(case_id, principal)
+        if principal.account_id is None:
+            raise ProblemException("AUTHENTICATION_FAILED")
+        try:
+            record = service.get_patient_medical_record(
+                case_id,
+                principal.account_id,
+            )
+        except PatientIntakeError as error:
+            raise ProblemException(error.code) from None
+        view = _medical_record_view(record)
+        response.headers["ETag"] = strong_case_etag(case_id, view.revision)
+        return view
+
+    @app.post(
+        "/api/v1/patient/cases/{case_id}/critical-assessment",
+        response_model=CriticalAssessmentView,
+    )
+    async def assess_critical_case(
+        case_id: str,
+        request: Request,
+        principal: PatientPrincipal = Depends(_patient_mutation),
+        idempotency_key: str | None = Header(
+            default=None,
+            alias="Idempotency-Key",
+        ),
+    ) -> CriticalAssessmentView:
+        """Run one Critical Agent sufficiency round over the current EMR."""
+
+        _context, service, assembler = _patient_services(request)
+        assembler.build_patient_case(case_id, principal)
+        if principal.account_id is None:
+            raise ProblemException("AUTHENTICATION_FAILED")
+        key = require_idempotency_key(idempotency_key)
+        # ``llm`` mode performs bounded synchronous provider I/O. Keep it off
+        # the ASGI event loop so health checks and unrelated requests remain
+        # responsive while a Critical assessment is in flight.
+        assessment = await run_in_threadpool(
+            service.assess_critical,
+            case_id,
+            principal.account_id,
+            idempotency_key=key,
+            request_id=_request_id(request),
+        )
+        return _critical_assessment_view(assessment)
+
+    @app.get(
+        "/api/v1/patient/cases/{case_id}/critical-assessment",
+        response_model=CriticalAssessmentView,
+    )
+    async def get_latest_critical_assessment(
+        case_id: str,
+        request: Request,
+        principal: PatientPrincipal = Depends(_patient_read),
+    ) -> CriticalAssessmentView:
+        """Return the newest stored sufficiency assessment for the case."""
+
+        _context, service, assembler = _patient_services(request)
+        assembler.build_patient_case(case_id, principal)
+        if principal.account_id is None:
+            raise ProblemException("AUTHENTICATION_FAILED")
+        assessment = service.get_latest_critical_assessment(
+            case_id, principal.account_id
+        )
+        if assessment is None:
+            raise ProblemException("RESOURCE_NOT_FOUND")
+        return _critical_assessment_view(assessment)
+
+    @app.put(
+        "/api/v1/patient/cases/{case_id}/clarification",
+        response_model=ClarificationExchangeView,
+    )
+    async def save_clarification(
+        case_id: str,
+        payload: SaveClarificationRequest,
+        request: Request,
+        response: Response,
+        principal: PatientPrincipal = Depends(_patient_mutation),
+        if_match: str | None = Header(default=None, alias="If-Match"),
+        idempotency_key: str | None = Header(
+            default=None,
+            alias="Idempotency-Key",
+        ),
+    ) -> ClarificationExchangeView:
+        """Append one clarification round to the present illness (decision B)."""
+
+        _context, service, assembler = _patient_services(request)
+        assembler.build_patient_case(case_id, principal)
+        if principal.account_id is None:
+            raise ProblemException("AUTHENTICATION_FAILED")
+        _set_version_context(
+            request,
+            case_id=case_id,
+            submitted_revision=payload.expected_revision,
+        )
+        validate_if_match(
+            if_match,
+            case_id=case_id,
+            expected_revision=payload.expected_revision,
+        )
+        key = require_idempotency_key(idempotency_key)
+        answers = [
+            ClarificationAnswer(prompt_id=item.prompt_id, value=item.value)
+            for item in payload.answers
+        ]
+        result = service.save_clarification(
+            case_id,
+            principal.account_id,
+            answers,
+            payload.expected_revision,
+            idempotency_key=key,
+            request_id=_request_id(request),
+        )
+        response.headers["ETag"] = strong_case_etag(case_id, result.case.revision)
+        return _clarification_exchange_view(result.exchange)
 
     @app.put(
         "/api/v1/patient/cases/{case_id}/answers",
@@ -1712,6 +2134,7 @@ def create_app(
     app.add_middleware(
         ApiBoundaryMiddleware,
         max_body_bytes=selected_settings.max_request_body_bytes,
+        max_speech_body_bytes=speech_request_body_limit,
     )
     return app
 

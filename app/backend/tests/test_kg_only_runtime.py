@@ -148,12 +148,18 @@ def test_kg_only_result_respects_patient_isolation_and_doctor_provenance(
         "urgency",
         "department",
         "action",
+        "possible_directions",
+        "recommended_exams",
+        "management",
         "preparation",
         "safety_notice",
         "job",
         "updated_at",
         "revision",
     }
+    assert patient.possible_directions == []
+    assert patient.recommended_exams == []
+    assert patient.management == []
     assert "diagnos" not in patient.model_dump_json().lower()
     assert doctor.candidate_directions == []
     assert doctor.provenance is not None
@@ -229,6 +235,11 @@ def test_agents_factory_passes_validated_settings_and_closes_provider_once(
         agent_mode="agents",
         external_llm_enabled=True,
         llm_api_key=SecretStr("provider-test-key"),
+        llm_send_thinking=True,
+        llm_send_reasoning_effort=False,
+        llm_send_response_format=True,
+        llm_strict_json_schema=True,
+        llm_require_parameters=True,
     )
     bundle = build_runtime(
         settings,
@@ -244,6 +255,11 @@ def test_agents_factory_passes_validated_settings_and_closes_provider_once(
     assert calls[0]["base_url"] == settings.llm_base_url
     assert calls[0]["allowed_hosts"] == settings.llm_allowed_hosts
     assert calls[0]["model"] == settings.llm_model
+    assert calls[0]["send_thinking"] is True
+    assert calls[0]["send_reasoning_effort"] is False
+    assert calls[0]["send_response_format"] is True
+    assert calls[0]["strict_json_schema"] is True
+    assert calls[0]["require_parameters"] is True
     bundle.close()
     bundle.close()
     assert bundle.provider.close_count == 1

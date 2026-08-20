@@ -24,7 +24,7 @@ from .contracts import AnalysisErrorCode, AnalysisStage, AnalysisStatus, AnswerV
 from .security import SafetyResult, safe_queue_complaint
 
 
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 BUSY_TIMEOUT_MS = 5_000
 Sex: TypeAlias = Literal["男", "女", "未知"]
 SessionChannel: TypeAlias = Literal["web", "mini"]
@@ -664,6 +664,41 @@ class AuditEventRecord(StrictRecord):
     _validate_created = field_validator("created_at")(_aware_utc)
 
 
+class CriticalAssessmentRecord(StrictRecord):
+    """Append-only Critical Agent assessment row; JSON blobs are parsed upstream."""
+
+    id: str
+    case_id: str
+    mode: Literal["stub", "rules", "llm", "disabled"]
+    sufficient: bool
+    missing_dimensions_json: str = Field(min_length=2, max_length=10_000)
+    follow_up_prompts_json: str = Field(min_length=2, max_length=10_000)
+    confidence: float = Field(ge=0, le=1)
+    agent_version: str = Field(min_length=1, max_length=100)
+    round: int = Field(ge=0)
+    max_rounds: int = Field(ge=0)
+    notice: str | None = Field(default=None, max_length=500)
+    assessed_at: datetime
+
+    _validate_ids = field_validator("id", "case_id")(_canonical_uuid4)
+    _validate_assessed = field_validator("assessed_at")(_aware_utc)
+
+
+class ClarificationExchangeRecord(StrictRecord):
+    """One persisted clarification round, used for history and round counting."""
+
+    id: str
+    case_id: str
+    round: int = Field(ge=1)
+    prompts_json: str = Field(min_length=2, max_length=10_000)
+    answers_json: str = Field(min_length=2, max_length=10_000)
+    appended_present_illness: str = Field(default="", max_length=8_000)
+    created_at: datetime
+
+    _validate_ids = field_validator("id", "case_id")(_canonical_uuid4)
+    _validate_created = field_validator("created_at")(_aware_utc)
+
+
 class SubmitResult(StrictRecord):
     case: CaseRecord
     job: JobRecord
@@ -923,6 +958,43 @@ _SCHEMA_V4_IDENTITY = (
 
 _SCHEMA_V4 = (*_SCHEMA_V3, *_SCHEMA_V4_IDENTITY)
 
+_SCHEMA_V5_CRITICAL = (
+    """CREATE TABLE IF NOT EXISTS case_present_illness (
+        case_id TEXT PRIMARY KEY REFERENCES cases(id) ON DELETE CASCADE,
+        present_illness TEXT NOT NULL DEFAULT '',
+        updated_at TEXT NOT NULL
+    )""",
+    """CREATE TABLE IF NOT EXISTS critical_assessments (
+        id TEXT PRIMARY KEY,
+        case_id TEXT NOT NULL REFERENCES cases(id) ON DELETE CASCADE,
+        mode TEXT NOT NULL,
+        sufficient INTEGER NOT NULL,
+        missing_dimensions_json TEXT NOT NULL,
+        follow_up_prompts_json TEXT NOT NULL,
+        confidence REAL NOT NULL,
+        agent_version TEXT NOT NULL,
+        round INTEGER NOT NULL,
+        max_rounds INTEGER NOT NULL,
+        notice TEXT,
+        assessed_at TEXT NOT NULL
+    )""",
+    """CREATE TABLE IF NOT EXISTS clarification_exchanges (
+        id TEXT PRIMARY KEY,
+        case_id TEXT NOT NULL REFERENCES cases(id) ON DELETE CASCADE,
+        round INTEGER NOT NULL,
+        prompts_json TEXT NOT NULL,
+        answers_json TEXT NOT NULL,
+        appended_present_illness TEXT NOT NULL,
+        created_at TEXT NOT NULL
+    )""",
+    "CREATE INDEX IF NOT EXISTS idx_critical_assessments_case "
+    "ON critical_assessments(case_id, assessed_at, id)",
+    "CREATE INDEX IF NOT EXISTS idx_clarification_exchanges_case "
+    "ON clarification_exchanges(case_id, round, created_at)",
+)
+
+_SCHEMA_V5 = (*_SCHEMA_V4, *_SCHEMA_V5_CRITICAL)
+
 _V1_REQUIRED_INDEX_DEFINITIONS = {
     "idx_jobs_claim": (
         "analysis_jobs", False, ("status", "created_at", "id"),
@@ -988,6 +1060,16 @@ _REQUIRED_INDEX_DEFINITIONS = {
     ),
     "idx_case_assignments_doctor": (
         "case_assignments", False, ("doctor_id", "status", "assigned_at"),
+    ),
+}
+
+_V5_REQUIRED_INDEX_DEFINITIONS = {
+    **_REQUIRED_INDEX_DEFINITIONS,
+    "idx_critical_assessments_case": (
+        "critical_assessments", False, ("case_id", "assessed_at", "id"),
+    ),
+    "idx_clarification_exchanges_case": (
+        "clarification_exchanges", False, ("case_id", "round", "created_at"),
     ),
 }
 
@@ -1156,6 +1238,7 @@ class Repository:
                 frozenset({1, 2}): 2,
                 frozenset({1, 2, 3}): 3,
                 frozenset({1, 2, 3, 4}): 4,
+                frozenset({1, 2, 3, 4, 5}): 5,
             }
             version_key = frozenset(versions)
             if any(version > SCHEMA_VERSION for version in versions) or (
@@ -1169,13 +1252,16 @@ class Repository:
                 failure_code = "DATABASE_CORRUPT"
             if failure_code is None:
                 if not versions:
-                    for statement in _SCHEMA_V4:
+                    for statement in _SCHEMA_V5:
                         connection.execute(statement)
                     stamp = _iso(_now())
                     connection.executemany(
                         """INSERT INTO schema_migrations(version, applied_at)
                            VALUES (?, ?)""",
-                        ((1, stamp), (2, stamp), (3, stamp), (4, stamp)),
+                        (
+                            (1, stamp), (2, stamp), (3, stamp),
+                            (4, stamp), (5, stamp),
+                        ),
                     )
                 elif versions == {1}:
                     self._migrate_v1_to_v2(connection)
@@ -1196,6 +1282,12 @@ class Repository:
                            VALUES (4, ?)""",
                         (_iso(_now()),),
                     )
+                    self._migrate_v4_to_v5(connection)
+                    connection.execute(
+                        """INSERT INTO schema_migrations(version, applied_at)
+                           VALUES (5, ?)""",
+                        (_iso(_now()),),
+                    )
                 elif versions == {1, 2}:
                     self._migrate_v2_to_v3(connection)
                     connection.execute(
@@ -1209,6 +1301,12 @@ class Repository:
                            VALUES (4, ?)""",
                         (_iso(_now()),),
                     )
+                    self._migrate_v4_to_v5(connection)
+                    connection.execute(
+                        """INSERT INTO schema_migrations(version, applied_at)
+                           VALUES (5, ?)""",
+                        (_iso(_now()),),
+                    )
                 elif versions == {1, 2, 3}:
                     self._migrate_v3_to_v4(connection)
                     connection.execute(
@@ -1216,7 +1314,20 @@ class Repository:
                            VALUES (4, ?)""",
                         (_iso(_now()),),
                     )
-                elif versions != {1, 2, 3, 4}:
+                    self._migrate_v4_to_v5(connection)
+                    connection.execute(
+                        """INSERT INTO schema_migrations(version, applied_at)
+                           VALUES (5, ?)""",
+                        (_iso(_now()),),
+                    )
+                elif versions == {1, 2, 3, 4}:
+                    self._migrate_v4_to_v5(connection)
+                    connection.execute(
+                        """INSERT INTO schema_migrations(version, applied_at)
+                           VALUES (5, ?)""",
+                        (_iso(_now()),),
+                    )
+                elif versions != {1, 2, 3, 4, 5}:
                     failure_code = "DATABASE_CORRUPT"
             if failure_code is None:
                 connection.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
@@ -1318,6 +1429,7 @@ class Repository:
                 schema = (
                     _SCHEMA_V2 if version == 2
                     else _SCHEMA_V3 if version == 3
+                    else _SCHEMA_V5 if version == 5
                     else _SCHEMA_V4
                 )
                 for statement in schema:
@@ -1384,6 +1496,16 @@ class Repository:
         if not Repository._schema_is_valid(connection, version=3):
             raise RepositoryDataError("DATABASE_CORRUPT")
         for statement in _SCHEMA_V4_IDENTITY:
+            connection.execute(statement)
+
+    @staticmethod
+    def _migrate_v4_to_v5(connection: sqlite3.Connection) -> None:
+        # Add-tables-only: present_illness lives in its own table so the
+        # elaborate ``cases`` schema contract is untouched (matches the v3/v4
+        # pattern of appending tables rather than altering existing ones).
+        if not Repository._schema_is_valid(connection, version=4):
+            raise RepositoryDataError("DATABASE_CORRUPT")
+        for statement in _SCHEMA_V5_CRITICAL:
             connection.execute(statement)
 
     @staticmethod
@@ -2233,6 +2355,8 @@ class Repository:
             if version == 2
             else _V3_REQUIRED_INDEX_DEFINITIONS
             if version == 3
+            else _V5_REQUIRED_INDEX_DEFINITIONS
+            if version == 5
             else _REQUIRED_INDEX_DEFINITIONS
         )
         quick = connection.execute("PRAGMA quick_check").fetchone()
@@ -3037,6 +3161,153 @@ class Repository:
                 return self.get_case(case_id, connection=owned)
         row = connection.execute("SELECT * FROM cases WHERE id = ?", (case_id,)).fetchone()
         return None if row is None else self._case_record(row)
+
+    def get_present_illness(
+        self,
+        case_id: str,
+        *,
+        connection: sqlite3.Connection | None = None,
+    ) -> str:
+        """Return the accumulated present-illness text, or '' when none is stored."""
+
+        if connection is None:
+            with self.connect() as owned:
+                return self.get_present_illness(case_id, connection=owned)
+        row = connection.execute(
+            "SELECT present_illness FROM case_present_illness WHERE case_id = ?",
+            (case_id,),
+        ).fetchone()
+        if row is None:
+            return ""
+        value = row["present_illness"]
+        return value if isinstance(value, str) else ""
+
+    def upsert_present_illness(
+        self,
+        case_id: str,
+        present_illness: str,
+        *,
+        updated_at: datetime,
+        connection: sqlite3.Connection,
+    ) -> None:
+        """Idempotently store the full present-illness body for one case."""
+
+        connection.execute(
+            """INSERT INTO case_present_illness(case_id, present_illness, updated_at)
+               VALUES (?, ?, ?)
+               ON CONFLICT(case_id) DO UPDATE SET
+                   present_illness = excluded.present_illness,
+                   updated_at = excluded.updated_at""",
+            (case_id, present_illness, _iso(_aware_utc(updated_at))),
+        )
+
+    def insert_critical_assessment(
+        self,
+        *,
+        case_id: str,
+        mode: str,
+        sufficient: bool,
+        missing_dimensions_json: str,
+        follow_up_prompts_json: str,
+        confidence: float,
+        agent_version: str,
+        round: int,
+        max_rounds: int,
+        notice: str | None,
+        assessed_at: datetime,
+        connection: sqlite3.Connection,
+    ) -> str:
+        """Append one assessment row and return its id (latest = max assessed_at, id)."""
+
+        assessment_id = str(uuid4())
+        connection.execute(
+            """INSERT INTO critical_assessments(
+                id, case_id, mode, sufficient, missing_dimensions_json,
+                follow_up_prompts_json, confidence, agent_version,
+                round, max_rounds, notice, assessed_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (
+                assessment_id, case_id, mode, int(sufficient),
+                missing_dimensions_json, follow_up_prompts_json,
+                float(confidence), agent_version, int(round), int(max_rounds),
+                notice, _iso(_aware_utc(assessed_at)),
+            ),
+        )
+        return assessment_id
+
+    def get_latest_critical_assessment(
+        self,
+        case_id: str,
+        *,
+        connection: sqlite3.Connection | None = None,
+    ) -> CriticalAssessmentRecord | None:
+        if connection is None:
+            with self.connect() as owned:
+                return self.get_latest_critical_assessment(
+                    case_id, connection=owned
+                )
+        row = connection.execute(
+            """SELECT * FROM critical_assessments WHERE case_id = ?
+               ORDER BY assessed_at DESC, id DESC LIMIT 1""",
+            (case_id,),
+        ).fetchone()
+        return None if row is None else self._critical_assessment_record(row)
+
+    def count_clarification_exchanges(
+        self,
+        case_id: str,
+        *,
+        connection: sqlite3.Connection | None = None,
+    ) -> int:
+        if connection is None:
+            with self.connect() as owned:
+                return self.count_clarification_exchanges(case_id, connection=owned)
+        row = connection.execute(
+            "SELECT COUNT(*) FROM clarification_exchanges WHERE case_id = ?",
+            (case_id,),
+        ).fetchone()
+        assert row is not None
+        return int(row[0])
+
+    def insert_clarification_exchange(
+        self,
+        *,
+        case_id: str,
+        round: int,
+        prompts_json: str,
+        answers_json: str,
+        appended_present_illness: str,
+        created_at: datetime,
+        connection: sqlite3.Connection,
+    ) -> str:
+        exchange_id = str(uuid4())
+        connection.execute(
+            """INSERT INTO clarification_exchanges(
+                id, case_id, round, prompts_json, answers_json,
+                appended_present_illness, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?)""",
+            (
+                exchange_id, case_id, round, prompts_json, answers_json,
+                appended_present_illness, _iso(_aware_utc(created_at)),
+            ),
+        )
+        return exchange_id
+
+    def list_clarification_exchanges(
+        self,
+        case_id: str,
+        *,
+        connection: sqlite3.Connection | None = None,
+    ) -> list[ClarificationExchangeRecord]:
+        if connection is None:
+            with self.connect() as owned:
+                return self.list_clarification_exchanges(case_id, connection=owned)
+        rows = connection.execute(
+            """SELECT * FROM clarification_exchanges WHERE case_id = ?
+               ORDER BY round, created_at, id""",
+            (case_id,),
+        ).fetchall()
+        return [self._clarification_exchange_record(row) for row in rows]
 
     def create_patient_session(
         self,
@@ -4646,6 +4917,53 @@ class Repository:
                 id=row["id"], actor=row["actor"], action=row["action"],
                 resource_type=row["resource_type"], resource_id=row["resource_id"],
                 revision=row["revision"], request_id=row["request_id"],
+                created_at=_parse_time(row["created_at"]),
+            )
+        except (KeyError, ValidationError, RepositoryDataError):
+            failed = True
+        row = {}
+        if failed or record is None:
+            record = None
+            raise RepositoryDataError("CORRUPT_RECORD")
+        return record
+
+    @staticmethod
+    def _critical_assessment_record(
+        row: Mapping[str, object],
+    ) -> CriticalAssessmentRecord:
+        record: CriticalAssessmentRecord | None = None
+        failed = False
+        try:
+            record = CriticalAssessmentRecord(
+                id=row["id"], case_id=row["case_id"], mode=row["mode"],
+                sufficient=bool(row["sufficient"]),
+                missing_dimensions_json=row["missing_dimensions_json"],
+                follow_up_prompts_json=row["follow_up_prompts_json"],
+                confidence=row["confidence"], agent_version=row["agent_version"],
+                round=row["round"], max_rounds=row["max_rounds"],
+                notice=row["notice"], assessed_at=_parse_time(row["assessed_at"]),
+            )
+        except (KeyError, ValidationError, RepositoryDataError):
+            failed = True
+        row = {}
+        if failed or record is None:
+            record = None
+            raise RepositoryDataError("CORRUPT_RECORD")
+        return record
+
+    @staticmethod
+    def _clarification_exchange_record(
+        row: Mapping[str, object],
+    ) -> ClarificationExchangeRecord:
+        record: ClarificationExchangeRecord | None = None
+        failed = False
+        try:
+            record = ClarificationExchangeRecord(
+                id=row["id"], case_id=row["case_id"],
+                round=row["round"],
+                prompts_json=row["prompts_json"],
+                answers_json=row["answers_json"],
+                appended_present_illness=row["appended_present_illness"],
                 created_at=_parse_time(row["created_at"]),
             )
         except (KeyError, ValidationError, RepositoryDataError):

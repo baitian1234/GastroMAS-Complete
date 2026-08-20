@@ -34,6 +34,9 @@ def patient_case_payload() -> dict[str, object]:
         "urgency": "routine",
         "department": None,
         "action": None,
+        "possible_directions": [],
+        "recommended_exams": [],
+        "management": [],
         "preparation": [],
         "safety_notice": "本结果不能替代医生诊断。",
         "job": None,
@@ -140,7 +143,7 @@ def test_every_mutation_request_rejects_snake_case_wire_fields(
         )
 
 
-def test_patient_case_wire_resource_remains_exact_eleven_camel_case_fields() -> None:
+def test_patient_case_wire_resource_has_exact_patient_safe_camel_case_fields() -> None:
     case = PatientCaseView.model_validate(patient_case_payload())
 
     assert set(case.model_dump(mode="json", by_alias=True)) == {
@@ -150,6 +153,9 @@ def test_patient_case_wire_resource_remains_exact_eleven_camel_case_fields() -> 
         "urgency",
         "department",
         "action",
+        "possibleDirections",
+        "recommendedExams",
+        "management",
         "preparation",
         "safetyNotice",
         "job",

@@ -36,6 +36,54 @@ ROUTINE_NOTICE = "本导诊不能替代医生面诊；症状加重时请及时�
 QUEUE_COMPLAINT_MAX_LENGTH = 300
 _REDACTION_PLACEHOLDER = re.compile(r"\[[^\]\r\n]{1,30}\]")
 
+_RED_FLAG_TEXT_PATTERNS: tuple[
+    tuple[RedFlag, tuple[re.Pattern[str], ...]], ...
+] = (
+    (
+        "hematemesis",
+        (
+            re.compile(r"呕血|吐血"),
+            re.compile(r"呕吐(?:物)?[^，。！？；\n]{0,6}(?:鲜血|咖啡样)"),
+        ),
+    ),
+    (
+        "massive_hematochezia",
+        (
+            re.compile(r"大量(?:鲜红)?(?:便血|血便|鲜血便)"),
+            re.compile(r"(?:便血|血便)[^，。！？；\n]{0,4}(?:很多|不止|量大)"),
+            re.compile(r"大便(?:几乎|全)?是血"),
+        ),
+    ),
+    ("syncope", (re.compile(r"晕厥|昏厥|突然晕倒"),)),
+    (
+        "severe_dyspnea",
+        (re.compile(r"呼吸困难|喘不上气|严重憋气|无法呼吸"),),
+    ),
+    (
+        "severe_chest_pain",
+        (re.compile(r"剧烈胸痛|胸痛难忍|严重胸痛"),),
+    ),
+    (
+        "altered_consciousness",
+        (re.compile(r"意识不清|神志不清|意识模糊|昏迷"),),
+    ),
+    (
+        "unable_to_stand",
+        (re.compile(r"无法站立|不能站立|站不起来"),),
+    ),
+)
+_NEGATION_CLAUSE_BOUNDARY = re.compile(r"[，。！？；,!?;\n]|但(?:是)?|然而|可是")
+_NEGATION_PREFIX = re.compile(
+    r"(?:无|未|没有|否认|不伴|并无|从未)"
+    r"(?:明显|明确|任何|相关)?"
+    r"(?:曾经|近期|目前|再|再次)?"
+    r"(?:有|出现|发生(?:过)?|伴有)?$"
+)
+_NEGATED_LIST_CONNECTOR = re.compile(r"^(?:[、/]|和|与|及|或|以及|并且)")
+_POSITIVE_TRANSITION = re.compile(
+    r"后|随后|后来|继而|却|出现|发生|发作|突发|突然|转而|改为|变为"
+)
+
 _MEDICAL_NUMBER = re.compile(
     r"(?i)(?:住院|门诊|病案|病历)\s*(?:号码|编号|号)\s*:?\s*"
     r"[A-Z0-9](?:[A-Z0-9 -]{1,30}[A-Z0-9])?"
@@ -388,3 +436,54 @@ def evaluate_red_flags(values: Iterable[str]) -> SafetyResult:
         safety_notice=EMERGENCY_NOTICE,
         flags=active,
     )
+
+
+def extract_red_flags_from_clinical_text(text: str) -> list[RedFlag]:
+    """Conservatively map explicit, non-negated EMR phrases to stable flags.
+
+    This deterministic safety gate is deliberately narrower than diagnosis. It
+    recognizes only high-signal emergency phrases and never asks an LLM to infer
+    urgency. Unknown or ambiguous language remains routine rather than being
+    promoted through an opaque heuristic.
+    """
+
+    if not isinstance(text, str):
+        raise TypeError("clinical text must be a string")
+    if len(text) > 8_000:
+        raise ValueError("clinical text exceeds 8000 Unicode characters")
+    normalized = re.sub(r"\s+", "", text.translate(_FULLWIDTH_TRANSLATION))
+    active: set[RedFlag] = set()
+    for flag, patterns in _RED_FLAG_TEXT_PATTERNS:
+        for pattern in patterns:
+            if any(
+                not _red_flag_match_is_negated(normalized, match.start())
+                for match in pattern.finditer(normalized)
+            ):
+                active.add(flag)
+                break
+    return [flag for flag in RED_FLAG_ORDER if flag in active]
+
+
+def _red_flag_match_is_negated(text: str, start: int) -> bool:
+    prefix = text[max(0, start - 16) : start]
+    clause = _NEGATION_CLAUSE_BOUNDARY.split(prefix)[-1]
+    if _NEGATION_PREFIX.search(clause) is not None:
+        return True
+
+    # Carry an explicit denial across a short coordinated symptom list, e.g.
+    # ``无呕血、黑便、发热、胸痛或晕厥``.  We require the first denied item to
+    # be another high-signal red-flag phrase and a list connector to avoid
+    # interpreting unrelated phrases such as ``无明显诱因突然晕倒`` as a denial.
+    # An affirmative transition terminates the inherited scope.
+    for _, patterns in _RED_FLAG_TEXT_PATTERNS:
+        for pattern in patterns:
+            for earlier in pattern.finditer(clause):
+                before = clause[: earlier.start()]
+                after = clause[earlier.end() :]
+                if (
+                    _NEGATION_PREFIX.search(before) is not None
+                    and _NEGATED_LIST_CONNECTOR.match(after) is not None
+                    and _POSITIVE_TRANSITION.search(after) is None
+                ):
+                    return True
+    return False

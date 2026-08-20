@@ -36,6 +36,7 @@ def real_index_dir(tmp_path_factory: pytest.TempPathFactory) -> Path:
 def settings(tmp_path: Path, real_index_dir: Path) -> Settings:
     return Settings(
         agent_mode="kg_only",
+        questionnaire_required=True,
         database_path=tmp_path / "gastromas.sqlite3",
         kg_dir=BACKEND_ROOT / "data/kg",
         index_dir=real_index_dir,
@@ -391,6 +392,10 @@ def test_real_kg_only_patient_flow_persists_answers_runs_worker_and_logs_out(
             case_id, patient_payload["revision"]
         )
         assert patient_payload["analysisStatus"] == "succeeded"
+        assert all(
+            isinstance(patient_payload[field], list)
+            for field in ("possibleDirections", "recommendedExams", "management")
+        )
         forbidden = {
             "diagnoses",
             "mechanisms",
@@ -400,6 +405,10 @@ def test_real_kg_only_patient_flow_persists_answers_runs_worker_and_logs_out(
             "rawResponse",
         }
         assert forbidden.isdisjoint(patient_payload)
+        serialized = str(patient_payload)
+        assert "reasoning_paths" not in serialized
+        assert "reasoningContent" not in serialized
+        assert "provenance" not in serialized
 
         logout = client.delete(
             "/api/v1/patient/sessions/current", headers=bearer(token)

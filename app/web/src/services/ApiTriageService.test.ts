@@ -8,6 +8,7 @@ type Fetcher = (input: RequestInfo | URL, init?: RequestInit) => Promise<Respons
 const CASE_ID = '52a42fc7-e3d3-4f56-bda8-2f43182f0992'
 const JOB_ID = '33f8b3cf-f7b5-41f6-bda0-44625c81b196'
 const RETRY_JOB_ID = '9a743023-37e7-4101-9401-91cbde771fb7'
+const TRANSCRIPTION_ID = '7ad2aab9-df71-40ac-a5b7-f4e642c7a377'
 const NOW = '2026-07-12T01:00:00Z'
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -33,6 +34,9 @@ function patientCase(revision: number, overrides: Record<string, unknown> = {}) 
     urgency: 'routine',
     department: '消化内科',
     action: '建议预约消化内科门诊。',
+    possibleDirections: revision < 2 ? [] : ['功能性消化不良'],
+    recommendedExams: revision < 2 ? [] : ['血常规'],
+    management: revision < 2 ? [] : ['请由接诊医生确认后续处理方案。'],
     preparation: ['整理既往资料'],
     safetyNotice: '如症状明显加重，请及时线下就医。',
     job: revision < 2 ? null : patientJob(JOB_ID),
@@ -51,6 +55,40 @@ function patientJob(id: string) {
     error: null,
     createdAt: NOW,
     updatedAt: NOW,
+  }
+}
+
+function patientMedicalRecord(revision: number) {
+  return {
+    caseId: CASE_ID,
+    patientName: '林女士',
+    age: 35,
+    sex: '女',
+    chiefComplaint: '右下腹疼痛一晚，伴轻微恶心',
+    revision,
+    updatedAt: NOW,
+  }
+}
+
+function criticalAssessment(sufficient = false) {
+  return {
+    caseId: CASE_ID,
+    mode: 'stub',
+    sufficient,
+    missingDimensions: sufficient ? [] : [{ dimension: 'duration', reason: '缺少持续时间' }],
+    followUpPrompts: sufficient ? [] : [{
+      id: 'duration',
+      dimension: 'duration',
+      promptText: '这种不舒服持续多久了？',
+      expects: 'free_text',
+      options: [],
+    }],
+    confidence: 0.82,
+    agentVersion: 'critical-stub-v1',
+    assessedAt: NOW,
+    round: 0,
+    maxRounds: 5,
+    notice: null,
   }
 }
 
@@ -153,6 +191,134 @@ describe('ApiTriageService', () => {
     document.cookie = 'gastromas_doctor_csrf=doctor-csrf; path=/'
   })
 
+  it('uploads speech and saves an intake with patient CSRF, idempotency and revision guards', async () => {
+    const fetcher = sequenceFetcher(
+      jsonResponse({
+        transcriptionId: TRANSCRIPTION_ID,
+        text: '右下腹疼痛一晚',
+        language: 'zh-CN',
+        durationMs: 1_200,
+        status: 'completed',
+      }),
+      jsonResponse(patientMedicalRecord(1)),
+      jsonResponse(patientMedicalRecord(1)),
+    )
+    const resume = new PatientResumeRepository(localStorage)
+    resume.save({ caseId: CASE_ID, revision: 0, etag: `"case-${CASE_ID}-r0"` })
+    const service = new ApiTriageService(
+      new HttpClient({ baseUrl: '/api/v1', fetcher }),
+      resume,
+      { createOperationId: () => 'operation-id-000000000000000000000001' },
+    )
+    const audio = new Blob(['voice'], { type: 'audio/webm' })
+
+    await expect(service.transcribePatientSpeech(CASE_ID, {
+      audio,
+      language: 'zh-CN',
+      durationMs: 1_200,
+    })).resolves.toMatchObject({ transcriptionId: TRANSCRIPTION_ID, text: '右下腹疼痛一晚' })
+    const [, speechInit] = fetcher.mock.calls[0]
+    const speechHeaders = new Headers(speechInit?.headers)
+    expect(speechInit?.body).toBeInstanceOf(FormData)
+    const speechBody = speechInit?.body
+    if (!(speechBody instanceof FormData)) throw new Error('expected FormData')
+    expect(speechBody.get('language')).toBe('zh-CN')
+    expect(speechBody.get('durationMs')).toBe('1200')
+    expect(speechHeaders.has('Content-Type')).toBe(false)
+    expect(speechHeaders.get('X-CSRF-Token')).toBe('patient-csrf')
+    expect(speechHeaders.get('Idempotency-Key')).toBe('operation-id-000000000000000000000001')
+
+    await expect(service.savePatientIntake(CASE_ID, {
+      chiefComplaint: '右下腹疼痛一晚，伴轻微恶心',
+      source: 'voice',
+      transcriptionId: TRANSCRIPTION_ID,
+    })).resolves.toMatchObject({ patientName: '林女士', revision: 1 })
+    expect(requestAt(fetcher, 1)).toMatchObject({
+      url: `/api/v1/patient/cases/${CASE_ID}/intake`,
+      init: { method: 'PUT' },
+      body: {
+        chiefComplaint: '右下腹疼痛一晚，伴轻微恶心',
+        source: 'voice',
+        transcriptionId: TRANSCRIPTION_ID,
+        expectedRevision: 0,
+      },
+    })
+    expect(requestAt(fetcher, 1).headers.get('If-Match')).toBe(`"case-${CASE_ID}-r0"`)
+    expect(requestAt(fetcher, 1).headers.get('Idempotency-Key')).toBe('operation-id-000000000000000000000001')
+
+    await expect(service.getPatientMedicalRecord(CASE_ID)).resolves.toMatchObject({
+      patientName: '林女士', chiefComplaint: '右下腹疼痛一晚，伴轻微恶心',
+    })
+    expect(requestAt(fetcher, 2)).toMatchObject({
+      url: `/api/v1/patient/cases/${CASE_ID}/medical-record`,
+      init: { method: 'GET' },
+    })
+  })
+
+  it('assesses, restores and saves Critical clarification with revision guards', async () => {
+    const assessment = criticalAssessment(false)
+    const exchange = {
+      id: '3cab8340-06c5-44ca-a1dd-4f45c73d1d8b',
+      caseId: CASE_ID,
+      round: 1,
+      prompts: assessment.followUpPrompts,
+      answers: [{ promptId: 'duration', value: '三天' }],
+      appendedPresentIllness: '【持续时间】三天',
+      createdAt: NOW,
+    }
+    const fetcher = sequenceFetcher(
+      jsonResponse(assessment),
+      jsonResponse(assessment),
+      jsonResponse(exchange),
+      jsonResponse({
+        ...patientMedicalRecord(2),
+        presentIllness: '右下腹疼痛一晚，伴轻微恶心\n【持续时间】三天',
+      }),
+    )
+    const resume = new PatientResumeRepository(localStorage)
+    resume.save({ caseId: CASE_ID, revision: 1, etag: `"case-${CASE_ID}-r1"` })
+    const service = new ApiTriageService(
+      new HttpClient({ baseUrl: '/api/v1', fetcher }),
+      resume,
+      { createOperationId: () => 'operation-id-critical-000000000001' },
+    )
+
+    await expect(service.assessCriticalCase(CASE_ID)).resolves.toMatchObject({ sufficient: false })
+    await expect(service.getLatestCriticalAssessment(CASE_ID)).resolves.toMatchObject({
+      followUpPrompts: [{ id: 'duration' }],
+    })
+    await expect(service.saveClarification(CASE_ID, {
+      answers: [{ promptId: 'duration', value: '三天' }],
+    })).resolves.toMatchObject({ appendedPresentIllness: '【持续时间】三天' })
+
+    expect(requestAt(fetcher, 0)).toMatchObject({
+      url: `/api/v1/patient/cases/${CASE_ID}/critical-assessment`,
+      init: { method: 'POST' },
+      body: {},
+    })
+    expect(requestAt(fetcher, 0).headers.get('Idempotency-Key')).toBe(
+      'operation-id-critical-000000000001',
+    )
+    expect(requestAt(fetcher, 1)).toMatchObject({
+      url: `/api/v1/patient/cases/${CASE_ID}/critical-assessment`,
+      init: { method: 'GET' },
+    })
+    expect(requestAt(fetcher, 2)).toMatchObject({
+      url: `/api/v1/patient/cases/${CASE_ID}/clarification`,
+      init: { method: 'PUT' },
+      body: {
+        expectedRevision: 1,
+        answers: [{ promptId: 'duration', value: '三天' }],
+      },
+    })
+    expect(requestAt(fetcher, 2).headers.get('If-Match')).toBe(`"case-${CASE_ID}-r1"`)
+    expect(requestAt(fetcher, 3)).toMatchObject({
+      url: `/api/v1/patient/cases/${CASE_ID}/medical-record`,
+      init: { method: 'GET' },
+    })
+    expect(resume.read()).toMatchObject({ caseId: CASE_ID, revision: 2 })
+  })
+
   it('implements the complete patient case, answer, submit, poll and retry API', async () => {
     const fetcher = sequenceFetcher(
       jsonResponse({
@@ -202,6 +368,9 @@ describe('ApiTriageService', () => {
       status: 'waiting',
       analysisStatus: 'succeeded',
       department: '消化内科',
+      possibleDirections: ['功能性消化不良'],
+      recommendedExams: ['血常规'],
+      management: ['请由接诊医生确认后续处理方案。'],
       job: { id: JOB_ID, status: 'succeeded' },
       revision: 2,
     })
@@ -580,6 +749,49 @@ describe('ApiTriageService', () => {
 
     await expect(service.getDoctorCase(CASE_ID)).resolves.toMatchObject({
       status: 'needs_clinician_review',
+    })
+  })
+
+  it.each(['possibleDirections', 'recommendedExams', 'management'] as const)(
+    'fails closed when the patient result omits advice field %s',
+    async (field) => {
+      const payload = { ...patientCase(3) } as Record<string, unknown>
+      delete payload[field]
+      const service = new ApiTriageService(
+        new HttpClient({
+          baseUrl: '/api/v1',
+          fetcher: sequenceFetcher(jsonResponse(payload)),
+        }),
+        new PatientResumeRepository(localStorage),
+      )
+
+      await expect(service.getPatientCase(CASE_ID)).rejects.toMatchObject({
+        code: 'INVALID_RESPONSE',
+      })
+    },
+  )
+
+  it('rejects patient advice that is oversized or carries hidden analysis fields', async () => {
+    const fetcher = sequenceFetcher(
+      jsonResponse(patientCase(3, { possibleDirections: ['诊'.repeat(301)] })),
+      jsonResponse({
+        ...patientCase(3),
+        reasoningPaths: ['hidden chain of thought'],
+      }),
+    )
+    const service = new ApiTriageService(
+      new HttpClient({
+        baseUrl: '/api/v1',
+        fetcher,
+      }),
+      new PatientResumeRepository(localStorage),
+    )
+
+    await expect(service.getPatientCase(CASE_ID)).rejects.toMatchObject({
+      code: 'INVALID_RESPONSE',
+    })
+    await expect(service.getPatientCase(CASE_ID)).rejects.toMatchObject({
+      code: 'INVALID_RESPONSE',
     })
   })
 

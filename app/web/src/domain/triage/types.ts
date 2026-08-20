@@ -106,6 +106,9 @@ export interface PatientCaseView {
   department: string | null
   urgency: Urgency
   action: string | null
+  possibleDirections: string[]
+  recommendedExams: string[]
+  management: string[]
   preparation: string[]
   safetyNotice: string
   job: PatientAnalysisJob | null

@@ -1,19 +1,38 @@
 import { expect, test } from '@playwright/test'
-import { answerRealQuestionnaire, loginDoctor } from './apiHelpers'
+import { createAnalyzedCase, loginDoctor } from './apiHelpers'
 
-test('real patient answers become a doctor consultation and completed record', async ({ page }) => {
+test('a patient complaint passes Critical review and is manually submitted into diagnosis', async ({ page }) => {
+  const suffix = crypto.randomUUID().replaceAll('-', '').slice(0, 10)
+  const phone = `138${(Number.parseInt(suffix.slice(0, 8), 16) % 100_000_000).toString().padStart(8, '0')}`
   await page.goto('/patient')
-  await page.getByRole('button', { name: '开始导诊' }).click()
-  await answerRealQuestionnaire(page, '饭后上腹胀满一个月')
+  await page.getByRole('button', { name: '注册' }).click()
+  await page.getByLabel('用户名').fill(`patient_${suffix}`)
+  await page.getByLabel('密码').fill('PatientVoice2026!')
+  await page.getByLabel('姓名').fill('林女士')
+  await page.getByLabel('手机号').fill(phone)
+  await page.getByLabel('出生日期').fill('1990-01-01')
+  await page.getByLabel('性别').selectOption('女')
+  await page.getByRole('button', { name: '注册并进入' }).click()
+  await page.getByRole('button', { name: '新建电子病例' }).click()
+  await page.getByRole('button', { name: '文字输入' }).click()
+  await page.getByLabel('主诉文字').fill('饭后上腹胀满一个月')
+  await page.getByRole('button', { name: '发送主诉' }).click()
 
-  await expect(page.getByRole('heading', { name: '确认一下，我们有没有理解错' })).toBeVisible()
-  await page.getByRole('button', { name: '确认并提交' }).click()
-  await expect(page.getByRole('heading', { name: /建议下一步|建议尽快就医|请尽快寻求紧急医疗帮助/ })).toBeVisible({ timeout: 20_000 })
-  const caseId = new URL(page.url()).pathname.split('/').at(-1)
-  expect(caseId).toBeTruthy()
-  await expect(page.locator('body')).not.toContainText('候选诊断')
-  await expect(page.locator('body')).not.toContainText('provider')
+  await expect(page.getByRole('heading', { name: '电子病例' })).toBeVisible()
+  await expect(page.getByText('林女士')).toBeVisible()
+  await expect(page.getByText(/\d+ 岁/)).toBeVisible()
+  await expect(page.getByText('女', { exact: true })).toBeVisible()
+  await expect(page.getByText('饭后上腹胀满一个月').first()).toBeVisible()
+  await expect(page.getByRole('button', { name: '提交进入诊断' })).toBeEnabled()
+  await page.getByRole('button', { name: '提交进入诊断' }).click()
+  await expect(page).toHaveURL(new RegExp(`/patient/result/[^/]+$`))
+  await expect(page.getByText('导诊已完成')).toBeVisible({ timeout: 20_000 })
+  await expect(page.getByRole('link', { name: '继续完整导诊' })).toHaveCount(0)
+  await expect(page.locator('body')).not.toContainText('问卷')
+})
 
+test('an API-created analyzed case remains available to the doctor workflow', async ({ page, request }) => {
+  const caseId = await createAnalyzedCase(request, '饭后上腹胀满一个月')
   await loginDoctor(page)
   await page.goto(`/doctor/cases/${caseId}`)
   await expect(page.getByRole('heading', { name: '饭后上腹胀满一个月' })).toBeVisible({ timeout: 12_000 })
@@ -33,38 +52,4 @@ test('real patient answers become a doctor consultation and completed record', a
   await expect(page.getByText('考虑功能性消化不良可能。')).toBeVisible()
   await page.getByRole('button', { name: '退出' }).click()
   await expect(page.getByRole('heading', { name: '进入消化诊疗工作台' })).toBeVisible()
-})
-
-test('a real emergency answer shows immediate safety advice before later required answers', async ({ page }) => {
-  await page.goto('/patient')
-  await page.getByRole('button', { name: '开始导诊' }).click()
-  await page.getByLabel('年龄').fill('55')
-  await page.getByRole('button', { name: '继续' }).click()
-  await page.getByRole('radio', { name: '男', exact: true }).click()
-  await page.getByRole('button', { name: '继续' }).click()
-  await page.getByLabel('主要不适').fill('突然呕血')
-  await page.getByRole('button', { name: '继续' }).click()
-  await page.getByRole('radio', { name: '今日起病' }).click()
-  await page.getByRole('button', { name: '继续' }).click()
-  await page.getByRole('checkbox', { name: '呕血', exact: true }).click()
-  await page.getByRole('button', { name: '继续' }).click()
-
-  await expect(page.getByRole('heading', { name: '请尽快寻求紧急医疗帮助' })).toBeVisible()
-  await expect(page.getByText(/当前问卷尚未提交，后台分析尚未启动/)).toBeVisible()
-  await expect(page.getByText('急诊科')).toBeVisible()
-  await expect(page.getByText('导诊已完成')).toHaveCount(0)
-
-  await page.getByRole('button', { name: '情况允许，继续填写' }).click()
-  await expect(page.getByRole('heading', { name: '请补充与本次不适相关的既往史' })).toBeVisible()
-  await page.getByRole('button', { name: '继续' }).click()
-  await page.getByRole('radio', { name: '无长期用药' }).click()
-  await page.getByRole('button', { name: '继续' }).click()
-  await page.getByRole('button', { name: '继续' }).click()
-  await page.getByRole('button', { name: '继续' }).click()
-  await expect(page.getByRole('heading', { name: '确认一下，我们有没有理解错' })).toBeVisible()
-  await page.getByRole('button', { name: '确认并提交' }).click()
-
-  await expect(page.getByRole('heading', { name: '请尽快寻求紧急医疗帮助' })).toBeVisible({
-    timeout: 20_000,
-  })
 })

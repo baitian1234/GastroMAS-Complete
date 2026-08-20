@@ -8,6 +8,13 @@ from pathlib import Path
 from threading import Lock
 from typing import Callable
 
+from .agent.critical import CriticalAgent
+from .agent.critical_stub import (
+    LlmCriticalAgent,
+    RulesCriticalAgent,
+    StubCriticalAgent,
+)
+from .agent.diagnosis import AgentRuntimeDiagnosisAdapter, DiagnosisAgent
 from .agent.graph import GraphSnapshot, GraphSnapshotError
 from .agent.kg_only import KgOnlyRuntime
 from .agent.provider import JsonLlmClient, ProviderError
@@ -88,6 +95,11 @@ def build_runtime(
             model=settings.llm_model,
             thinking=settings.llm_thinking,
             reasoning_effort=settings.llm_reasoning_effort,
+            send_thinking=settings.llm_send_thinking,
+            send_reasoning_effort=settings.llm_send_reasoning_effort,
+            send_response_format=settings.llm_send_response_format,
+            strict_json_schema=settings.llm_strict_json_schema,
+            require_parameters=settings.llm_require_parameters,
             max_tokens=settings.llm_max_tokens,
             temperature=settings.llm_temperature,
             timeout_seconds=settings.llm_timeout_seconds,
@@ -123,6 +135,57 @@ def build_runtime(
         runtime=runtime,
         provider=provider,
     )
+
+
+def build_critical_agent(
+    settings: Settings,
+    *,
+    provider: object | None = None,
+) -> CriticalAgent | None:
+    """Construct the configured Critical Agent, or ``None`` for disabled mode.
+
+    ``disabled`` returns ``None`` so the service synthesises the decision-C
+    verdict without an agent. ``stub`` returns the deterministic wiring stub;
+    ``rules`` returns the non-clinically-validated engineering heuristic; and
+    ``llm`` uses the shared provider with a dedicated short deadline. No mode
+    silently falls back to another implementation.
+    """
+
+    mode = settings.critical_agent_mode
+    if mode == "disabled":
+        return None
+    if mode == "stub":
+        return StubCriticalAgent()
+    if mode == "rules":
+        return RulesCriticalAgent(
+            min_complaint_chars=settings.critical_agent_min_complaint_chars
+        )
+    if mode == "llm":
+        if provider is None:
+            raise RuntimeFactoryError("MODEL_PROVIDER_NOT_CONFIGURED")
+        try:
+            return LlmCriticalAgent(
+                provider,  # type: ignore[arg-type]
+                timeout_seconds=settings.critical_agent_timeout_seconds,
+            )
+        except (TypeError, ValueError):
+            raise RuntimeFactoryError("MODEL_PROVIDER_NOT_CONFIGURED") from None
+    raise RuntimeFactoryError("CRITICAL_AGENT_UNAVAILABLE")
+
+
+def build_diagnosis_agent(
+    runtime: AgentRuntime | KgOnlyRuntime,
+) -> DiagnosisAgent:
+    """Wrap the existing runtime as the DiagnosisAgent (decision A).
+
+    The Diagnosis Agent reuses ``AgentRuntime`` unchanged, exposed through the
+    ``AgentRuntimeDiagnosisAdapter`` so the worker depends on the
+    ``DiagnosisAgent`` protocol rather than the concrete runtime.
+    """
+
+    if hasattr(runtime, "diagnose"):
+        return runtime  # type: ignore[return-value]
+    return AgentRuntimeDiagnosisAdapter(runtime)
 
 
 def _provider_is_ready(provider: object) -> bool:

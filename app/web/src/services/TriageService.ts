@@ -2,11 +2,16 @@ import type {
   ApiDoctorIdentity,
   ApiAccountIdentity,
   ApiPatientProfile,
+  ApiPatientMedicalRecord,
+  ApiSpeechTranscription,
   ApiDoctorProfile,
   ApiCaseAssignment,
   ApiFeedback,
   ApiPatientAnalysisJob,
   ApiQuestionnaire,
+  ApiCriticalAssessment,
+  ApiClarificationExchange,
+  ClarificationAnswerInput,
   DoctorCaseFilters,
   FeedbackInput,
   RevisionInput,
@@ -58,6 +63,27 @@ export interface RemoteTriageService extends TriageService {
   changePatientPassword?(currentPassword: string, newPassword: string): Promise<void>
   listPatientCases?(): Promise<PatientCaseView[]>
   createOwnedSession?(): Promise<string>
+  transcribePatientSpeech?(
+    caseId: string,
+    recording: PatientSpeechRecording,
+  ): Promise<ApiSpeechTranscription>
+  savePatientIntake?(
+    caseId: string,
+    input: PatientIntakeInput,
+  ): Promise<ApiPatientMedicalRecord>
+  getPatientMedicalRecord?(caseId: string): Promise<ApiPatientMedicalRecord>
+  assessCriticalCase?(
+    caseId: string,
+    signal?: AbortSignal,
+  ): Promise<ApiCriticalAssessment>
+  getLatestCriticalAssessment?(
+    caseId: string,
+    signal?: AbortSignal,
+  ): Promise<ApiCriticalAssessment | null>
+  saveClarification?(
+    caseId: string,
+    input: ClarificationInput,
+  ): Promise<ApiClarificationExchange>
   getCaseAssignment?(caseId: string): Promise<ApiCaseAssignment>
   registerDoctor?(input: DoctorRegistrationInput): Promise<ApiAccountIdentity>
   loginDoctorAccount?(username: string, password: string): Promise<ApiAccountIdentity>
@@ -65,6 +91,24 @@ export interface RemoteTriageService extends TriageService {
   updateDoctorProfile?(input: DoctorProfileUpdateInput): Promise<ApiDoctorProfile>
   changeDoctorPassword?(currentPassword: string, newPassword: string): Promise<void>
   declineCase?(caseId: string, reason: string): Promise<void>
+}
+
+export type PatientIntakeSource = 'voice' | 'text'
+
+export interface PatientIntakeInput {
+  chiefComplaint: string
+  source: PatientIntakeSource
+  transcriptionId?: string | null
+}
+
+export interface ClarificationInput {
+  answers: ClarificationAnswerInput[]
+}
+
+export interface PatientSpeechRecording {
+  audio: Blob
+  language: string
+  durationMs: number
 }
 
 export interface PatientRegistrationInput {

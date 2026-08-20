@@ -10,6 +10,7 @@ from uuid import uuid4
 
 from pydantic import ValidationError
 
+from .agent.diagnosis import AgentRuntimeDiagnosisAdapter
 from .agent.runtime import AgentRunError, AgentRuntime, AnalysisResult
 from .contracts import AnalysisErrorCode
 from .repository import JobRecord, RepositoryStateError
@@ -115,6 +116,13 @@ class AnalysisWorker:
 
         self.service = service
         self.runtime = runtime
+        # Decision A: the worker drives a DiagnosisAgent. Legacy callers and
+        # tests may pass a concrete ``AgentRuntime``; wrap it with the adapter
+        # so the seam is uniform without changing call sites.
+        if hasattr(runtime, "diagnose"):
+            self._diagnosis_agent = runtime  # type: ignore[assignment]
+        else:
+            self._diagnosis_agent = AgentRuntimeDiagnosisAdapter(runtime)
         self._worker_count = concurrency
         self.lease_seconds = lease_seconds
         self.heartbeat_seconds = heartbeat
@@ -621,7 +629,9 @@ class AnalysisWorker:
 
         try:
             agent_case = self.service.agent_case(job.case_id)
-            raw_result = self.runtime.run(agent_case, persist_progress)
+            raw_result = self._diagnosis_agent.diagnose(
+                agent_case, persist_progress
+            )
             if lease_lost.is_set():
                 raise _LeaseLost from None
             try:

@@ -30,7 +30,12 @@ from .projections import (
     to_patient_view,
 )
 from .problems import Problem, ProblemDetail, ProblemError, ProblemException
-from .security import SafetyResult, evaluate_red_flags, redact_clinical_text
+from .security import (
+    SafetyResult,
+    evaluate_red_flags,
+    extract_red_flags_from_clinical_text,
+    redact_clinical_text,
+)
 from .repository import (
     AuditEventRecord,
     CaseRecord,
@@ -78,6 +83,7 @@ __all__ = [
     "ProjectionError",
     "SafetyResult",
     "evaluate_red_flags",
+    "extract_red_flags_from_clinical_text",
     "redact_clinical_text",
     "to_doctor_case_view",
     "to_doctor_queue_item",

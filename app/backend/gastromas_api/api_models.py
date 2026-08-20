@@ -202,12 +202,104 @@ class AnswersView(ApiResponseContract):
     updated_at: datetime
 
 
+class PatientIntakeRequest(ApiRequestContract):
+    chief_complaint: StrictText = Field(min_length=1, max_length=500)
+    expected_revision: int = Field(strict=True, ge=0)
+    source: Literal["voice", "text"]
+    transcription_id: str | None = Field(
+        default=None,
+        pattern=(
+            r"^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-"
+            r"[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+        ),
+    )
+
+
+class PatientMedicalRecordView(ApiResponseContract):
+    case_id: str
+    patient_name: str = Field(min_length=1, max_length=120)
+    age: int = Field(strict=True, ge=0, le=150)
+    sex: Literal["男", "女"]
+    chief_complaint: str = Field(min_length=1, max_length=500)
+    present_illness: str = Field(default="", max_length=8_000)
+    revision: int = Field(strict=True, ge=0)
+    updated_at: datetime
+
+
+class MissingDimensionView(ApiResponseContract):
+    dimension: str = Field(min_length=1, max_length=64)
+    reason: str = Field(min_length=1, max_length=300)
+
+
+class FollowUpPromptView(ApiResponseContract):
+    id: str = Field(pattern=r"^[a-z][a-z0-9_]{0,63}$")
+    dimension: str = Field(min_length=1, max_length=64)
+    prompt_text: str = Field(min_length=1, max_length=500)
+    expects: Literal["free_text", "single", "multi"] = "free_text"
+    options: list[str] = Field(default_factory=list, max_length=12)
+
+
+class CriticalAssessmentView(ApiResponseContract):
+    case_id: str
+    mode: Literal["stub", "rules", "llm", "disabled"]
+    sufficient: bool
+    missing_dimensions: list[MissingDimensionView] = Field(
+        default_factory=list, max_length=20
+    )
+    follow_up_prompts: list[FollowUpPromptView] = Field(
+        default_factory=list, max_length=12
+    )
+    confidence: float = Field(ge=0, le=1)
+    agent_version: str = Field(min_length=1, max_length=100)
+    assessed_at: datetime
+    round: int = Field(strict=True, ge=0)
+    max_rounds: int = Field(strict=True, ge=0)
+    notice: str | None = Field(default=None, max_length=500)
+
+
+class ClarificationAnswerView(ApiResponseContract):
+    prompt_id: str = Field(pattern=r"^[a-z][a-z0-9_]{0,63}$")
+    value: str = Field(min_length=1, max_length=2_000)
+
+
+class ClarificationExchangeView(ApiResponseContract):
+    id: str
+    case_id: str
+    round: int = Field(strict=True, ge=1)
+    prompts: list[FollowUpPromptView] = Field(max_length=12)
+    answers: list[ClarificationAnswerView] = Field(max_length=12)
+    appended_present_illness: str = Field(default="", max_length=8_000)
+    created_at: datetime
+
+
+class ClarificationAnswerRequest(ApiRequestContract):
+    prompt_id: str = Field(pattern=r"^[a-z][a-z0-9_]{0,63}$")
+    value: StrictText = Field(min_length=1, max_length=2_000)
+
+
+class SpeechTranscriptionView(ApiResponseContract):
+    transcription_id: str = Field(
+        pattern=(
+            r"^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-"
+            r"[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+        )
+    )
+    text: str = Field(min_length=1, max_length=2_000)
+    language: str = Field(min_length=2, max_length=16)
+    duration_ms: int = Field(strict=True, ge=0, le=300_000)
+    status: Literal["completed"] = "completed"
+
+
 class RevisionMutationRequest(ApiRequestContract):
     expected_revision: int = Field(strict=True, ge=0)
 
 
 class SubmitCaseRequest(RevisionMutationRequest):
     pass
+
+
+class SaveClarificationRequest(RevisionMutationRequest):
+    answers: list[ClarificationAnswerRequest] = Field(min_length=1, max_length=12)
 
 
 class RetryAnalysisRequest(RevisionMutationRequest):

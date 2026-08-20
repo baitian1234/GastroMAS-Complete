@@ -46,6 +46,31 @@ describe('HttpClient', () => {
     expect(init?.body).toBe(JSON.stringify({ answers: [], expectedRevision: 2 }))
   })
 
+  it('uploads FormData with cookies and CSRF without overriding the multipart boundary', async () => {
+    const fetcher = vi.fn<Fetcher>(async () => jsonResponse({ text: '腹痛', language: 'zh-CN', durationMs: 900 }))
+    const client = new HttpClient({
+      baseUrl: '/api/v1',
+      csrfToken: () => 'csrf-from-cookie',
+      fetcher,
+    })
+    const form = new FormData()
+    form.append('audio', new Blob(['voice'], { type: 'audio/webm' }), 'complaint.webm')
+    form.append('language', 'zh-CN')
+    form.append('durationMs', '900')
+
+    await client.postForm('/patient/cases/case-1/speech/transcriptions', form, {
+      idempotencyKey: 'speech-upload-000000000000000000001',
+    })
+
+    const [url, init] = fetcher.mock.calls[0]
+    const headers = new Headers(init?.headers)
+    expect(url).toBe('/api/v1/patient/cases/case-1/speech/transcriptions')
+    expect(init).toMatchObject({ method: 'POST', credentials: 'include', body: form })
+    expect(headers.has('Content-Type')).toBe(false)
+    expect(headers.get('X-CSRF-Token')).toBe('csrf-from-cookie')
+    expect(headers.get('Idempotency-Key')).toBe('speech-upload-000000000000000000001')
+  })
+
   it('does not send a CSRF header on a safe request', async () => {
     const fetcher = vi.fn<Fetcher>(async () => jsonResponse({ status: 'ready' }))
     const client = new HttpClient({

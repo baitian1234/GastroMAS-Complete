@@ -26,9 +26,14 @@ EXPECTED_SPECS = {
     "IDEMPOTENCY_CONFLICT": (409, "幂等键与本次请求不一致。", False),
     "INVALID_STATE_TRANSITION": (409, "当前状态不允许此操作。", False),
     "CASE_ALREADY_CLAIMED": (409, "该病例已由其他医生接诊。", False),
+    "REQUEST_TIMEOUT": (408, "请求超时，请检查网络后重试。", True),
     "PRECONDITION_FAILED": (412, "请求条件已失效，请刷新后重试。", False),
     "PAYLOAD_TOO_LARGE": (413, "请求内容过大。", False),
+    "UNSUPPORTED_AUDIO": (415, "不支持该音频格式。", False),
     "VALIDATION_ERROR": (422, "请求内容不符合要求。", False),
+    "PROFILE_INCOMPLETE": (422, "请先补全出生日期和性别。", False),
+    "NO_SPEECH_DETECTED": (422, "未识别到清晰语音，请重试或改用文字输入。", False),
+    "AUDIO_TOO_LONG": (422, "录音时长超过限制。", False),
     "PRECONDITION_REQUIRED": (428, "缺少必要的版本条件。", False),
     "RATE_LIMITED": (429, "操作过于频繁，请稍后再试。", True),
     "INTERNAL_ERROR": (500, "服务暂时不可用。", True),
@@ -36,8 +41,18 @@ EXPECTED_SPECS = {
     "KG_UNAVAILABLE": (503, "知识图谱暂时不可用。", True),
     "RAG_UNAVAILABLE": (503, "知识检索暂时不可用。", True),
     "WORKER_UNAVAILABLE": (503, "分析服务暂时不可用。", True),
+    "SPEECH_UNAVAILABLE": (503, "语音转写服务暂时不可用，请改用文字输入。", True),
     "EXTERNAL_LLM_DISABLED": (503, "外部模型分析未启用。", False),
     "MODEL_PROVIDER_NOT_CONFIGURED": (503, "模型服务未配置。", False),
+    "CRITICAL_AGENT_UNAVAILABLE": (
+        503, "信息充分性核查暂时不可用，请稍后重试。", True,
+    ),
+    "CRITICAL_AGENT_RESPONSE_INVALID": (
+        503, "信息充分性核查返回异常，请稍后重试。", False,
+    ),
+    "CRITICAL_ASSESSMENT_REQUIRED": (
+        409, "信息尚未充分，请先完善补问后再提交。", False,
+    ),
 }
 EXPECTED_STATUS = {code: values[0] for code, values in EXPECTED_SPECS.items()}
 

@@ -12,10 +12,25 @@ dependencies = [
   "httpx>=0.28,<1",
   "numpy>=2.0,<3",
   "pydantic>=2.12,<3",
+  "python-multipart>=0.0.32,<1",
   "uvicorn[standard]>=0.35,<1",
 ]
 
 [project.optional-dependencies]
+speech-qwen = [
+  "av>=18.1,<19",
+  "gradio==6.16.0",
+  "huggingface-hub==0.36.2",
+  "qwen-asr==0.0.6",
+  "tokenizers==0.22.2",
+  "torch==2.9.1",
+]
+
+speech-whisper = [
+  "av>=18.1,<19",
+  "faster-whisper>=1.2.1,<2",
+]
+
 test = [
   "httpx2==2.5.0",
   "pytest>=8.3,<9",
@@ -27,3 +42,19 @@ include = ["gastromas_api*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[tool.uv]
+environments = [
+  "sys_platform == 'linux' and platform_machine == 'x86_64'",
+]
+required-environments = [
+  "sys_platform == 'linux' and platform_machine == 'x86_64'",
+]
+
+[tool.uv.sources]
+torch = { index = "pytorch-cu128" }
+
+[[tool.uv.index]]
+name = "pytorch-cu128"
+url = "https://download.pytorch.org/whl/cu128"
+explicit = true

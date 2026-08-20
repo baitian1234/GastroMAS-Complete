@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 
 import gastromas_api.repository as repository_module
+import gastromas_api.service as service_module
 from gastromas_api.agent.runtime import AnalysisResult
 from gastromas_api.repository import Repository, RepositoryDataError
 from gastromas_api.problems import ProblemException
@@ -32,6 +33,15 @@ LEGACY_SUBMIT_KEY = "legacy-submit-01"
 REVISION_ID = "ffffffff-ffff-4fff-8fff-fffffffffff1"
 LONG_FEEDBACK = "cccccccc-cccc-4ccc-8ccc-ccccccccccc4"
 BLANK_FEEDBACK = "cccccccc-cccc-4ccc-8ccc-ccccccccccc5"
+
+
+@pytest.fixture(autouse=True)
+def freeze_legacy_migration_clock(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep hard-coded v1 idempotency rows active regardless of wall clock."""
+
+    frozen = datetime(2026, 7, 13, tzinfo=UTC)
+    monkeypatch.setattr(repository_module, "_now", lambda: frozen)
+    monkeypatch.setattr(service_module, "_now", lambda: frozen)
 
 
 V1_SCHEMA = """
@@ -426,7 +436,7 @@ def test_real_v1_data_migrates_to_claimable_consistent_v3(
                 "SELECT version FROM schema_migrations ORDER BY version"
             )
         ]
-    assert versions == [1, 2, 3, 4]
+    assert versions == [1, 2, 3, 4, 5]
 
 
 def test_v1_feedback_hash_migration_failure_rolls_back_every_schema_change(

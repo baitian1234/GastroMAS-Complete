@@ -77,10 +77,18 @@ _FASTING_EXAM_MARKERS = ("胃镜", "肠镜", "内镜", "超声")
 class ProjectionAssembler:
     """Build authorized, allowlisted API projections from SQLite snapshots."""
 
-    def __init__(self, repository: Repository) -> None:
+    def __init__(
+        self,
+        repository: Repository,
+        *,
+        questionnaire_required: bool = True,
+    ) -> None:
         if not isinstance(repository, Repository):
             raise TypeError("repository must be a Repository")
+        if type(questionnaire_required) is not bool:
+            raise TypeError("questionnaire_required must be a boolean")
         self.repository = repository
+        self._questionnaire_required = questionnaire_required
 
     def build_patient_case(
         self,
@@ -287,6 +295,7 @@ class ProjectionAssembler:
             case,
             raw_answers,
             has_job=job_count > 0,
+            questionnaire_required=self._questionnaire_required,
         )
         safety = _safety_from_answers(safe_values)
         job, analysis = self._current_job_and_analysis(
@@ -393,9 +402,11 @@ def _validate_case_answers(
     persisted: Mapping[str, AnswerValue],
     *,
     has_job: bool,
+    questionnaire_required: bool,
 ) -> None:
     if (
-        (case.status != "draft" or has_job)
+        questionnaire_required
+        and (case.status != "draft" or has_job)
         and not CORE_QUESTIONS.issubset(persisted)
     ):
         raise ProjectionError()

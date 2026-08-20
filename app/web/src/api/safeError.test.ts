@@ -31,10 +31,10 @@ describe('safeErrorNotice', () => {
     })
   })
 
-  it('marks request timeouts as outcome unknown without exposing transport text', () => {
+  it('maps request timeouts without exposing transport text', () => {
     expect(safeErrorNotice({ code: 'REQUEST_TIMEOUT' })).toEqual({
       code: 'REQUEST_TIMEOUT',
-      message: '未能确认操作结果，请先重新加载最新状态。',
+      message: '请求超时，请检查网络后重试。',
       requestId: '',
       retryable: true,
     })
@@ -62,6 +62,13 @@ describe('safeErrorNotice', () => {
     ['CORS_ORIGIN_DENIED', '跨域请求未获授权。'],
     ['AUTHENTICATION_UNAVAILABLE', '身份服务暂时不可用，请稍后重试。'],
     ['METHOD_NOT_ALLOWED', '当前操作不受支持。'],
+    ['UNSUPPORTED_AUDIO', '当前音频格式不受支持，请重试或改用文字输入。'],
+    ['NO_SPEECH_DETECTED', '未识别到清晰语音，请重试或改用文字输入。'],
+    ['AUDIO_TOO_LONG', '录音超过时长限制，请缩短后重试。'],
+    ['SPEECH_UNAVAILABLE', '语音转写服务暂时不可用，请改用文字输入。'],
+    ['CRITICAL_AGENT_UNAVAILABLE', '信息充分性核查暂时不可用，请稍后重试。'],
+    ['CRITICAL_AGENT_RESPONSE_INVALID', '信息充分性核查响应异常，请稍后重试。'],
+    ['CRITICAL_ASSESSMENT_REQUIRED', '信息尚未充分，请先完成补充问题。'],
   ])('registers the latest API problem code %s', (code, message) => {
     expect(safeErrorNotice(new ApiProblemError(400, {
       code,

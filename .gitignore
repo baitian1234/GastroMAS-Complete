@@ -43,6 +43,8 @@ app/backend/var/
 data/
 data 2/
 app/backend/data/
+app/backend/.venv-linux
+app/backend/build
 research/data/
 research/experiments/data/
 research/experiments/runs/

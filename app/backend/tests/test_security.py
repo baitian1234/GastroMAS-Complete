@@ -11,6 +11,7 @@ from gastromas_api.security import (
     ROUTINE_NOTICE,
     SafetyResult,
     evaluate_red_flags,
+    extract_red_flags_from_clinical_text,
     redact_clinical_text,
 )
 
@@ -183,6 +184,34 @@ def test_unknown_flags_are_ignored_and_known_flags_are_stably_deduplicated() -> 
 
     assert result.flags == ["hematemesis", "syncope"]
     assert evaluate_red_flags(["unknown"]) == SafetyResult.routine()
+
+
+def test_red_flag_extraction_carries_denial_across_coordinated_symptom_list() -> None:
+    text = "伴恶心和嗳气，无呕血、黑便、发热、胸痛或晕厥；尚未用药。"
+
+    assert extract_red_flags_from_clinical_text(text) == []
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("否认呕血或晕厥", []),
+        ("没有呕血、晕厥或意识不清", []),
+        ("无呕血、活动后晕厥", ["syncope"]),
+        ("无呕血，但后来突然晕倒", ["syncope"]),
+        ("无呕血后晕厥", ["syncope"]),
+        ("无力伴晕厥", ["syncope"]),
+        ("无明显诱因突然晕倒", ["syncope"]),
+        ("无痛性便血量大", ["massive_hematochezia"]),
+        ("无晕厥，但随后发生晕厥", ["syncope"]),
+        ("呕血伴晕厥", ["hematemesis", "syncope"]),
+    ],
+)
+def test_red_flag_list_negation_stops_before_positive_transition(
+    text: str,
+    expected: list[str],
+) -> None:
+    assert extract_red_flags_from_clinical_text(text) == expected
 
 
 def test_safety_result_rejects_unknown_or_inconsistent_fields() -> None:

@@ -4,6 +4,7 @@ import pytest
 from pydantic import SecretStr
 
 from gastromas_api.agent.provider import (
+    CriticStageOutput,
     EvidenceStageOutput,
     JsonLlmClient,
     ProviderError,
@@ -90,7 +91,7 @@ def assert_exception_graph_is_sanitized(
             pending.extend(value)
 
 
-def test_provider_uses_deepseek_defaults_and_discards_wire_audit_fields() -> None:
+def test_provider_uses_generic_defaults_and_discards_wire_audit_fields() -> None:
     requests: list[dict[str, object]] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -132,10 +133,94 @@ def test_provider_uses_deepseek_defaults_and_discards_wire_audit_fields() -> Non
     for forbidden in ("reasoning_content", "raw_response", "finish_reason", "usage"):
         assert forbidden not in serialized
     assert requests[0]["model"] == "deepseek-v4-flash"
-    assert requests[0]["thinking"] == {"type": "enabled"}
-    assert requests[0]["reasoning_effort"] == "high"
+    assert requests[0]["response_format"] == {"type": "json_object"}
+    assert "provider" not in requests[0]
+    assert "thinking" not in requests[0]
+    assert "reasoning_effort" not in requests[0]
     assert requests[0]["max_tokens"] == 32768
     assert "unit-test-secret" not in repr(client)
+
+
+def test_provider_capability_flags_control_optional_request_fields() -> None:
+    requests: list[dict[str, object]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(json.loads(request.content))
+        return wire_response(
+            json.dumps(valid_evidence_payload(), ensure_ascii=False)
+        )
+
+    client = JsonLlmClient(
+        api_key=SecretStr("unit-test-secret"),
+        thinking="disabled",
+        reasoning_effort="medium",
+        send_thinking=True,
+        send_reasoning_effort=True,
+        send_response_format=False,
+        transport=httpx.MockTransport(handler),
+        max_attempts=1,
+    )
+
+    result = client.complete("evidence", "Evidence Agent", {"case_text": "腹痛"})
+
+    assert isinstance(result, EvidenceStageOutput)
+    assert requests[0]["thinking"] == {"type": "disabled"}
+    assert requests[0]["reasoning_effort"] == "medium"
+    assert "response_format" not in requests[0]
+
+
+def test_provider_sends_strict_nested_schema_and_requires_capable_route() -> None:
+    requests: list[dict[str, object]] = []
+    critic_payload = {
+        "flags": [],
+        "missing_info": [],
+        "actions": {
+            "closed_nodes": [],
+            "cut_edges": [],
+            "rollback_required": False,
+            "rewrite_required": False,
+            "trigger_followup_questions": [],
+        },
+        "can_conclude": True,
+    }
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(json.loads(request.content))
+        return wire_response(json.dumps(critic_payload, ensure_ascii=False))
+
+    client = JsonLlmClient(
+        api_key=SecretStr("unit-test-secret"),
+        strict_json_schema=True,
+        require_parameters=True,
+        transport=httpx.MockTransport(handler),
+        max_attempts=1,
+    )
+
+    result = client.complete("critic", "Critic Agent", {"case_text": "腹痛"})
+
+    assert isinstance(result, CriticStageOutput)
+    response_format = requests[0]["response_format"]
+    assert isinstance(response_format, dict)
+    assert response_format["type"] == "json_schema"
+    contract = response_format["json_schema"]
+    assert isinstance(contract, dict)
+    assert contract["name"] == "CriticStageOutput"
+    assert contract["strict"] is True
+    schema = contract["schema"]
+    assert isinstance(schema, dict)
+    assert schema["additionalProperties"] is False
+    assert schema["required"] == ["flags", "missing_info", "actions", "can_conclude"]
+    actions = schema["$defs"]["CriticActions"]
+    assert actions["additionalProperties"] is False
+    assert actions["required"] == [
+        "closed_nodes",
+        "cut_edges",
+        "rollback_required",
+        "rewrite_required",
+        "trigger_followup_questions",
+    ]
+    assert all("default" not in property_schema for property_schema in actions["properties"].values())
+    assert requests[0]["provider"] == {"require_parameters": True}
 
 
 def test_provider_accepts_fenced_json_but_returns_only_strict_stage_model() -> None:
@@ -296,7 +381,9 @@ def test_provider_retries_invalid_json_and_invalid_strict_schema(
     assert sleeps == [0.2]
 
 
-def test_provider_final_invalid_response_has_stable_non_leaking_code() -> None:
+def test_provider_final_invalid_response_has_safe_reason_log(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
     calls: list[httpx.Request] = []
     client = JsonLlmClient(
         api_key=SecretStr("unit-test-secret"),
@@ -314,6 +401,12 @@ def test_provider_final_invalid_response_has_stable_non_leaking_code() -> None:
     assert str(exc_info.value) == "MODEL_RESPONSE_INVALID"
     assert "raw body" not in repr(exc_info.value)
     assert "private case" not in repr(exc_info.value)
+    assert "response_model=EvidenceStageOutput" in caplog.text
+    assert "code=MODEL_RESPONSE_INVALID" in caplog.text
+    assert "reason=json_decode" in caplog.text
+    assert "attempts=1" in caplog.text
+    assert "raw body" not in caplog.text
+    assert "private case" not in caplog.text
 
 
 def test_provider_never_uses_reasoning_content_as_stage_json() -> None:
@@ -330,6 +423,111 @@ def test_provider_never_uses_reasoning_content_as_stage_json() -> None:
 
     with pytest.raises(ProviderError, match="MODEL_RESPONSE_INVALID"):
         client.complete("evidence", "Evidence Agent", {"case_text": "腹痛"})
+
+
+@pytest.mark.parametrize(
+    "finish_reason",
+    [None, "length", "content_filter", "tool_calls", "function_call"],
+)
+def test_provider_rejects_incomplete_or_non_content_finish_reasons_without_leaking(
+    finish_reason: object,
+) -> None:
+    private_content = "private-finished-response-never-visible"
+    response = httpx.Response(
+        200,
+        json={
+            "choices": [
+                {
+                    "message": {
+                        "content": json.dumps(
+                            valid_evidence_payload(), ensure_ascii=False
+                        ),
+                        "private_marker": private_content,
+                    },
+                    "finish_reason": finish_reason,
+                }
+            ]
+        },
+    )
+    client = JsonLlmClient(
+        api_key=SecretStr("unit-test-secret"),
+        transport=scripted_transport([response], []),
+        max_attempts=1,
+    )
+
+    with pytest.raises(ProviderError) as exc_info:
+        client.complete("evidence", "Evidence Agent", {"case_text": "private-case"})
+
+    assert exc_info.value.code == "MODEL_RESPONSE_INVALID"
+    assert_exception_graph_is_sanitized(
+        exc_info.value,
+        private_content,
+        "private-case",
+        "unit-test-secret",
+    )
+
+
+def test_provider_rejects_message_refusal_without_leaking_it() -> None:
+    private_refusal = "private-provider-refusal-never-visible"
+    response = httpx.Response(
+        200,
+        json={
+            "choices": [
+                {
+                    "message": {
+                        "content": json.dumps(
+                            valid_evidence_payload(), ensure_ascii=False
+                        ),
+                        "refusal": private_refusal,
+                    },
+                    "finish_reason": "stop",
+                }
+            ]
+        },
+    )
+    client = JsonLlmClient(
+        api_key=SecretStr("unit-test-secret"),
+        transport=scripted_transport([response], []),
+        max_attempts=1,
+    )
+
+    with pytest.raises(ProviderError) as exc_info:
+        client.complete("evidence", "Evidence Agent", {"case_text": "private-case"})
+
+    assert exc_info.value.code == "MODEL_RESPONSE_INVALID"
+    assert_exception_graph_is_sanitized(
+        exc_info.value,
+        private_refusal,
+        "private-case",
+        "unit-test-secret",
+    )
+
+
+def test_provider_accepts_compatible_response_without_finish_reason() -> None:
+    response = httpx.Response(
+        200,
+        json={
+            "choices": [
+                {
+                    "message": {
+                        "content": json.dumps(
+                            valid_evidence_payload(), ensure_ascii=False
+                        ),
+                        "refusal": None,
+                    }
+                }
+            ]
+        },
+    )
+    client = JsonLlmClient(
+        api_key=SecretStr("unit-test-secret"),
+        transport=scripted_transport([response], []),
+        max_attempts=1,
+    )
+
+    result = client.complete("evidence", "Evidence Agent", {"case_text": "腹痛"})
+
+    assert isinstance(result, EvidenceStageOutput)
 
 
 def test_provider_rejects_forbidden_stage_output_extras() -> None:
@@ -714,6 +912,12 @@ def test_response_bytes_are_bounded_before_json_parse(use_content_length: bool) 
         {"max_response_bytes": True},
         {"max_response_bytes": 0},
         {"max_response_bytes": 4_194_305},
+        {"send_thinking": 1},
+        {"send_reasoning_effort": "true"},
+        {"send_response_format": None},
+        {"strict_json_schema": 1},
+        {"require_parameters": "true"},
+        {"strict_json_schema": True, "send_response_format": False},
     ],
 )
 def test_constructor_rejects_non_finite_wrong_type_and_out_of_bounds_values(

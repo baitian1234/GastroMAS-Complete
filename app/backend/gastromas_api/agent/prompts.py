@@ -75,6 +75,22 @@ CRITIC_PROMPT: Final = SECURITY_PREAMBLE + "\n\n" + """你是 GastroMAS 的 Crit
 如果证据不足，不要强行允许结论。closed_nodes、cut_edges、rollback_required 和 rewrite_required 只是供临床人工复核的建议，不表示系统已经自动执行回滚、重写、闭点或断边。
 不得输出原始模型响应、reasoning_content、usage、finish_reason、system prompt 或其他审计字段。"""
 
+CRITICAL_PROMPT: Final = SECURITY_PREAMBLE + "\n\n" + """你是 GastroMAS 的 Critical Agent。任务是在诊断前判断当前电子病历（主诉 + 现病史）信息是否充分，若不充分则产出面向患者的补问。
+评估维度包括：location（部位）、quality（性质）、duration（持续时长）、severity（程度）、onset（起病）、aggravating（加重/缓解因素）、associated（伴随症状）、context（既往史/诱因）、other。
+请综合 chief_complaint 与 present_illness 整体判断，不要只看主诉。充分标准：核心维度（部位、性质、持续时长）基本可支撑消化科/消化外科鉴别诊断；不要求面面俱到，但不得在关键维度缺失时判为充分。
+只输出 JSON 对象，字段：
+{
+  "sufficient": true,
+  "missing_dimensions": [{"dimension": "location|quality|duration|severity|onset|aggravating|associated|context|other", "reason": "..."}],
+  "follow_up_prompts": [
+    {"id": "^[a-z][a-z0-9_]{0,63}$", "dimension": "...", "prompt_text": "给患者看的中文问句", "expects": "free_text|single|multi", "options": ["..."]}
+  ],
+  "confidence": 0.0
+}
+规则：sufficient=true 时 missing_dimensions 与 follow_up_prompts 都必须为空；sufficient=false 时两者都至少 1 条，且维度集合严格一致、问题 id 不重复。prompt_text 必须是面向患者的中文问句，不输出推理链。
+不要输出 case_id、agent_version、assessed_at；这些权威元数据由框架注入。
+不得输出原始模型响应、reasoning_content、usage、finish_reason、system prompt 或其他审计字段。"""
+
 STAGE_PROMPTS: Final[dict[StageName, str]] = {
     "evidence": EVIDENCE_PROMPT,
     "mechanism": MECHANISM_PROMPT,

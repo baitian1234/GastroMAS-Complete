@@ -3,16 +3,19 @@
 from __future__ import annotations
 
 import json
+import logging
 import math
 import re
 import time
+from copy import deepcopy
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
+from typing import TypeVar, cast
 
 import httpx
-from pydantic import SecretStr, ValidationError
+from pydantic import BaseModel, SecretStr, ValidationError
 
 from ..config import DEFAULT_LLM_HOST, validate_llm_endpoint
 from .prompts import SECURITY_PREAMBLE, StageName
@@ -47,6 +50,7 @@ PROVIDER_ERROR_CODES = frozenset(
 UNTRUSTED_DATA_OPEN = "<UNTRUSTED_CLINICAL_DATA_JSON>"
 UNTRUSTED_DATA_CLOSE = "</UNTRUSTED_CLINICAL_DATA_JSON>"
 _MODEL_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,199}")
+_LOGGER = logging.getLogger(__name__)
 
 
 class ProviderError(RuntimeError):
@@ -67,10 +71,14 @@ class _DeadlineExceeded(Exception):
 
 @dataclass(frozen=True)
 class _AttemptOutcome:
-    result: StageOutput | None = None
+    result: BaseModel | None = None
     code: str | None = None
+    reason: str | None = None
     retryable: bool = False
     retry_after: str | None = None
+
+
+ResponseModelT = TypeVar("ResponseModelT", bound=BaseModel)
 
 
 class JsonLlmClient:
@@ -88,6 +96,11 @@ class JsonLlmClient:
         model: str = "deepseek-v4-flash",
         thinking: str = "enabled",
         reasoning_effort: str = "high",
+        send_thinking: bool = False,
+        send_reasoning_effort: bool = False,
+        send_response_format: bool = True,
+        strict_json_schema: bool = False,
+        require_parameters: bool = False,
         max_tokens: int = 32768,
         temperature: float = 0.1,
         timeout_seconds: float = 120.0,
@@ -107,6 +120,12 @@ class JsonLlmClient:
             and _MODEL_PATTERN.fullmatch(model) is not None
             and thinking in {"enabled", "disabled"}
             and reasoning_effort in {"low", "medium", "high"}
+            and type(send_thinking) is bool
+            and type(send_reasoning_effort) is bool
+            and type(send_response_format) is bool
+            and type(strict_json_schema) is bool
+            and type(require_parameters) is bool
+            and (not strict_json_schema or send_response_format)
             and _valid_real(temperature, 0.0, 2.0)
             and _valid_int(max_tokens, 1, 32768)
             and _valid_real(timeout_seconds, 0.0, 300.0, lower_inclusive=False)
@@ -155,6 +174,11 @@ class JsonLlmClient:
         self.model = model
         self.thinking = thinking
         self.reasoning_effort = reasoning_effort
+        self.send_thinking = send_thinking
+        self.send_reasoning_effort = send_reasoning_effort
+        self.send_response_format = send_response_format
+        self.strict_json_schema = strict_json_schema
+        self.require_parameters = require_parameters
         self.max_tokens = max_tokens
         self.temperature = float(temperature)
         self.timeout_seconds = float(timeout_seconds)
@@ -189,13 +213,55 @@ class JsonLlmClient:
         payload: dict[str, object],
     ) -> StageOutput:
         model_type = STAGE_MODELS.get(stage)
+        if model_type is None:
+            raise ProviderError(MODEL_RESPONSE_INVALID)
+
+        return cast(
+            StageOutput,
+            self.complete_typed(
+                system_prompt=system_prompt,
+                payload=payload,
+                response_model=model_type,
+            ),
+        )
+
+    def complete_typed(
+        self,
+        *,
+        system_prompt: str,
+        payload: dict[str, object],
+        response_model: type[ResponseModelT],
+        timeout_seconds: float | None = None,
+    ) -> ResponseModelT:
+        """Complete one bounded JSON request and validate it into ``response_model``.
+
+        This is the reusable typed-JSON seam for non-four-stage callers such as
+        the synchronous Critical Agent. It preserves the same untrusted-data
+        envelope, response-size bound, retry policy, and non-leaking errors as
+        ``complete`` while allowing a stricter per-call deadline.
+        """
+
+        model_is_valid = False
+        try:
+            model_is_valid = issubclass(response_model, BaseModel)
+        except TypeError:
+            model_is_valid = False
+        effective_timeout = (
+            self.timeout_seconds if timeout_seconds is None else timeout_seconds
+        )
         if (
-            model_type is None
+            not model_is_valid
             or not isinstance(system_prompt, str)
             or not system_prompt.strip()
             or len(system_prompt) > 20_000
             or not isinstance(payload, dict)
             or _contains_forbidden_key(payload)
+            or not _valid_real(
+                effective_timeout,
+                0.0,
+                300.0,
+                lower_inclusive=False,
+            )
         ):
             raise ProviderError(MODEL_RESPONSE_INVALID)
 
@@ -211,38 +277,51 @@ class JsonLlmClient:
             "model": self.model,
             "temperature": self.temperature,
             "max_tokens": self.max_tokens,
-            "response_format": {"type": "json_object"},
-            "thinking": {"type": self.thinking},
-            "reasoning_effort": self.reasoning_effort,
             "messages": [
                 {"role": "system", "content": effective_system_prompt},
                 {"role": "user", "content": user_content},
             ],
         }
+        if self.send_response_format:
+            request_payload["response_format"] = (
+                _strict_response_format(response_model)
+                if self.strict_json_schema
+                else {"type": "json_object"}
+            )
+        if self.require_parameters:
+            request_payload["provider"] = {"require_parameters": True}
+        if self.send_thinking:
+            request_payload["thinking"] = {"type": self.thinking}
+        if self.send_reasoning_effort:
+            request_payload["reasoning_effort"] = self.reasoning_effort
         headers = {
             "Authorization": f"Bearer {self._api_key.get_secret_value()}",
             "Content-Type": "application/json",
         }
-        deadline = self._new_deadline()
+        deadline = self._new_deadline(float(effective_timeout))
         if deadline is None:
             raise ProviderError(MODEL_PROVIDER_UNAVAILABLE)
 
         final_code = MODEL_PROVIDER_UNAVAILABLE
+        final_reason = "deadline"
+        attempts_used = 0
         for attempt in range(self.max_attempts):
+            attempts_used = attempt + 1
             remaining = self._remaining(deadline)
             if remaining <= 0:
                 final_code = MODEL_PROVIDER_UNAVAILABLE
                 break
             outcome = self._attempt(
-                model_type=model_type,
+                model_type=response_model,
                 request_payload=request_payload,
                 headers=headers,
                 deadline=deadline,
                 timeout_seconds=remaining,
             )
             if outcome.result is not None:
-                return outcome.result
+                return cast(ResponseModelT, outcome.result)
             final_code = outcome.code or MODEL_PROVIDER_UNAVAILABLE
+            final_reason = outcome.reason or "unspecified"
             if not outcome.retryable or attempt >= self.max_attempts - 1:
                 break
             if not self._sleep_before_retry(attempt, outcome.retry_after, deadline):
@@ -252,12 +331,19 @@ class JsonLlmClient:
         payload = {}
         request_payload = {}
         headers = {}
+        _LOGGER.warning(
+            "llm_provider_request_failed response_model=%s code=%s reason=%s attempts=%d",
+            response_model.__name__,
+            final_code,
+            final_reason,
+            attempts_used,
+        )
         raise ProviderError(final_code)
 
     def _attempt(
         self,
         *,
-        model_type: type[StageOutput],
+        model_type: type[BaseModel],
         request_payload: dict[str, object],
         headers: dict[str, str],
         deadline: float,
@@ -296,18 +382,57 @@ class JsonLlmClient:
         except _DeadlineExceeded:
             return _AttemptOutcome(
                 code=MODEL_PROVIDER_UNAVAILABLE,
+                reason="deadline",
                 retryable=False,
             )
         except httpx.DecodingError:
-            return _AttemptOutcome(code=MODEL_RESPONSE_INVALID, retryable=True)
+            return _AttemptOutcome(
+                code=MODEL_RESPONSE_INVALID,
+                reason="wire_decoding",
+                retryable=True,
+            )
         except (httpx.TimeoutException, httpx.TransportError):
-            return _AttemptOutcome(code=MODEL_PROVIDER_UNAVAILABLE, retryable=True)
-        except (UnicodeError, json.JSONDecodeError, ValidationError, _InvalidResponse):
-            return _AttemptOutcome(code=MODEL_RESPONSE_INVALID, retryable=True)
+            return _AttemptOutcome(
+                code=MODEL_PROVIDER_UNAVAILABLE,
+                reason="transport",
+                retryable=True,
+            )
+        except UnicodeError:
+            return _AttemptOutcome(
+                code=MODEL_RESPONSE_INVALID,
+                reason="wire_encoding",
+                retryable=True,
+            )
+        except json.JSONDecodeError:
+            return _AttemptOutcome(
+                code=MODEL_RESPONSE_INVALID,
+                reason="json_decode",
+                retryable=True,
+            )
+        except ValidationError:
+            return _AttemptOutcome(
+                code=MODEL_RESPONSE_INVALID,
+                reason="schema_validation",
+                retryable=True,
+            )
+        except _InvalidResponse:
+            return _AttemptOutcome(
+                code=MODEL_RESPONSE_INVALID,
+                reason="response_envelope",
+                retryable=True,
+            )
         except (TypeError, ValueError, OverflowError):
-            return _AttemptOutcome(code=MODEL_REQUEST_REJECTED, retryable=False)
+            return _AttemptOutcome(
+                code=MODEL_REQUEST_REJECTED,
+                reason="request_encoding",
+                retryable=False,
+            )
         except Exception:
-            return _AttemptOutcome(code=MODEL_PROVIDER_UNAVAILABLE, retryable=False)
+            return _AttemptOutcome(
+                code=MODEL_PROVIDER_UNAVAILABLE,
+                reason="provider_internal",
+                retryable=False,
+            )
 
     def _read_limited_body(self, response: httpx.Response, deadline: float) -> bytes:
         content_length = response.headers.get("Content-Length")
@@ -336,7 +461,7 @@ class JsonLlmClient:
             raise _InvalidResponse
         return bytes(body)
 
-    def _new_deadline(self) -> float | None:
+    def _new_deadline(self, timeout_seconds: float | None = None) -> float | None:
         now: float | None = None
         try:
             candidate = float(self._monotonic())
@@ -344,7 +469,8 @@ class JsonLlmClient:
                 now = candidate
         except Exception:
             now = None
-        return None if now is None else now + self.timeout_seconds
+        timeout = self.timeout_seconds if timeout_seconds is None else timeout_seconds
+        return None if now is None else now + timeout
 
     def _remaining(self, deadline: float) -> float:
         now: float | None = None
@@ -385,6 +511,48 @@ class JsonLlmClient:
         return not sleep_failed and self._remaining(deadline) > 0
 
 
+def _strict_response_format(model_type: type[BaseModel]) -> dict[str, object]:
+    """Build an OpenAI-compatible strict JSON Schema response contract.
+
+    Pydantic omits defaulted fields from ``required``. Strict structured-output
+    providers require every property to be required, with nullable fields
+    represented by their schema type rather than by omission. The transform is
+    performed on a private copy and never mutates the model's cached schema.
+    """
+
+    raw_schema = deepcopy(model_type.model_json_schema())
+    schema = cast(dict[str, object], _make_schema_strict(raw_schema))
+    schema_name = re.sub(r"[^A-Za-z0-9_-]", "_", model_type.__name__)[:64]
+    if not schema_name:
+        schema_name = "response"
+    return {
+        "type": "json_schema",
+        "json_schema": {
+            "name": schema_name,
+            "strict": True,
+            "schema": schema,
+        },
+    }
+
+
+def _make_schema_strict(value: object) -> object:
+    if isinstance(value, list):
+        return [_make_schema_strict(item) for item in value]
+    if not isinstance(value, dict):
+        return value
+
+    transformed = {
+        key: _make_schema_strict(item)
+        for key, item in value.items()
+        if key != "default"
+    }
+    properties = transformed.get("properties")
+    if isinstance(properties, dict):
+        transformed["additionalProperties"] = False
+        transformed["required"] = list(properties)
+    return transformed
+
+
 def _valid_int(value: object, lower: int, upper: int) -> bool:
     return type(value) is int and lower <= value <= upper
 
@@ -409,12 +577,19 @@ def _status_outcome(status_code: int, retry_after: str | None) -> _AttemptOutcom
     if status_code in {408, 429} or 500 <= status_code <= 599:
         return _AttemptOutcome(
             code=MODEL_PROVIDER_UNAVAILABLE,
+            reason="provider_retryable_status",
             retryable=True,
             retry_after=retry_after,
         )
     if status_code in {401, 403, 404}:
-        return _AttemptOutcome(code=MODEL_PROVIDER_NOT_CONFIGURED)
-    return _AttemptOutcome(code=MODEL_REQUEST_REJECTED)
+        return _AttemptOutcome(
+            code=MODEL_PROVIDER_NOT_CONFIGURED,
+            reason="provider_configuration_status",
+        )
+    return _AttemptOutcome(
+        code=MODEL_REQUEST_REJECTED,
+        reason="provider_rejected_status",
+    )
 
 
 def _retry_after_seconds(value: str | None) -> float | None:
@@ -440,8 +615,13 @@ def _extract_content(wire: object) -> str:
     choices = wire.get("choices")
     if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
         raise _InvalidResponse
-    message = choices[0].get("message")
+    choice = choices[0]
+    if "finish_reason" in choice and choice.get("finish_reason") != "stop":
+        raise _InvalidResponse
+    message = choice.get("message")
     if not isinstance(message, dict):
+        raise _InvalidResponse
+    if "refusal" in message and message.get("refusal") is not None:
         raise _InvalidResponse
     content = message.get("content")
     if not isinstance(content, str) or not content.strip():

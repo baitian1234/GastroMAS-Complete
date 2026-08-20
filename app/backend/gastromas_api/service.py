@@ -8,14 +8,31 @@ import math
 import re
 import sqlite3
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Literal
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from pydantic import ValidationError
 
+from .agent.critical import CriticalAgent, CriticalAgentError
+from .agent.critical_contract import (
+    ClarificationAnswer,
+    ClarificationExchange,
+    CriticalAgentCase,
+    CriticalAssessment,
+    FollowUpPrompt,
+    MissingDimension,
+    SufficiencyVerdict,
+)
 from .agent.runtime import AgentCase
+from .config import Settings
 from .contracts import Answer, AnswerValue
+from .patient_intake import (
+    PatientIntakeError,
+    PatientMedicalRecord,
+    age_on_case_creation,
+)
 from .problems import ProblemException
 from .questionnaire import (
     ANSWER_SCHEMA_VERSION,
@@ -31,11 +48,14 @@ from .repository import (
     CaseRecord,
     ConsultationDraft,
     ConsultationRecord,
+    CriticalAssessmentRecord,
+    ClarificationExchangeRecord,
     DoctorQueueRecord,
     FeedbackCategory,
     FeedbackRecord,
     FeedbackTarget,
     JobRecord,
+    PatientProfileRecord,
     Repository,
     RevisionRecord,
     SubmitResult,
@@ -43,11 +63,28 @@ from .repository import (
     _is_audit_token,
     _now,
 )
-from .security import EMERGENCY_FLAGS, SafetyResult, evaluate_red_flags, redact_clinical_text
+from .security import (
+    EMERGENCY_FLAGS,
+    SafetyResult,
+    evaluate_red_flags,
+    extract_red_flags_from_clinical_text,
+    redact_clinical_text,
+)
 
 
 IdempotencyReplay = tuple[str, str, int | None]
 MAX_ANSWER_JSON_BYTES = 32_768
+
+
+@dataclass(frozen=True)
+class ClarificationResult:
+    """One saved clarification round plus the updated case for ETag derivation."""
+
+    exchange: ClarificationExchange
+    case: CaseRecord
+
+
+MAX_ANSWER_STRING = 2_000
 MAX_ANSWER_STRING = 2_000
 MAX_ANSWER_LIST = 50
 MAX_IDEMPOTENCY_KEY = 200
@@ -81,8 +118,47 @@ def _canonical_hash(value: object) -> str:
 class CaseService:
     """Validate state and revision before every transactional mutation."""
 
-    def __init__(self, repository: Repository) -> None:
+    def __init__(
+        self,
+        repository: Repository,
+        *,
+        critical_agent: CriticalAgent | None = None,
+        settings: Settings | None = None,
+    ) -> None:
+        """Wire the optional Critical Agent and EMR-flow settings.
+
+        ``critical_agent`` and ``settings`` are optional so legacy callers and
+        tests that construct ``CaseService(repository)`` keep working: with no
+        settings the service falls back to the original questionnaire-gated
+        submit path (``questionnaire_required=True``) and a ``disabled``
+        Critical Agent, leaving pre-existing behaviour untouched. ``main``
+        injects the real ``Settings`` (``questionnaire_required=False``) and the
+        configured Critical Agent to enable the EMR + sufficiency-gate flow.
+        """
+
         self.repository = repository
+        self._critical_agent = critical_agent
+        self._critical_agent_mode = (
+            settings.critical_agent_mode if settings is not None else "disabled"
+        )
+        self._questionnaire_required = (
+            settings.questionnaire_required if settings is not None else True
+        )
+        self._max_clarification_rounds = (
+            settings.critical_agent_max_clarification_rounds
+            if settings is not None
+            else 0
+        )
+
+    @property
+    def critical_agent(self) -> CriticalAgent | None:
+        return self._critical_agent
+
+    @critical_agent.setter
+    def critical_agent(self, agent: CriticalAgent | None) -> None:
+        """Late-inject the Critical Agent after the runtime bundle is built."""
+
+        self._critical_agent = agent
 
     def create_case(
         self,
@@ -162,6 +238,147 @@ class CaseService:
                 revision=record.revision, request_id=request_id,
             )
             return record
+
+    def save_patient_intake(
+        self,
+        case_id: str,
+        patient_id: str,
+        chief_complaint: str,
+        expected_revision: int,
+        *,
+        idempotency_key: str,
+        source: Literal["voice", "text"] = "text",
+        transcription_id: str | None = None,
+        request_id: str | None = None,
+    ) -> PatientMedicalRecord:
+        """Persist one owned draft intake using authoritative profile demographics."""
+
+        self._validate_actor(patient_id)
+        self._validate_revision(expected_revision)
+        self._validate_key(idempotency_key)
+        complaint = self._normalize_chief_complaint(chief_complaint)
+        source, transcription_id = self._normalize_intake_source(
+            source,
+            transcription_id,
+        )
+        payload_hash = _canonical_hash(
+            {
+                "chief_complaint": complaint,
+                "expected_revision": expected_revision,
+                "source": source,
+                "transcription_id": transcription_id,
+            }
+        )
+        with self.repository.transaction() as connection:
+            case, profile = self._owned_patient_case_and_profile(
+                connection,
+                case_id=case_id,
+                patient_id=patient_id,
+            )
+            replay = self._idempotency_replay(
+                connection,
+                actor=patient_id,
+                operation="save_patient_intake",
+                resource_id=case_id,
+                key=idempotency_key,
+                payload_hash=payload_hash,
+            )
+            if replay is not None:
+                if replay[0] != "patient_medical_record" or replay[1] != case_id:
+                    _fail("RESOURCE_NOT_FOUND")
+                return self._patient_medical_record(
+                    case, profile, connection=connection
+                )
+            if case.status != "draft" or case.analysis_status != "not_started":
+                _fail("INVALID_STATE_TRANSITION")
+            self._require_revision(case, expected_revision)
+            age, sex, sex_code = self._profile_demographics(profile, case.created_at)
+            timestamp = _now()
+            encoded_answers = (
+                ("age", json.dumps(age, separators=(",", ":"))),
+                ("sex", json.dumps(sex_code, ensure_ascii=False, separators=(",", ":"))),
+                (
+                    "chief_complaint",
+                    json.dumps(complaint, ensure_ascii=False, separators=(",", ":")),
+                ),
+            )
+            connection.executemany(
+                """INSERT INTO answers(case_id, question_id, value_json, updated_at)
+                   VALUES (?, ?, ?, ?)
+                   ON CONFLICT(case_id, question_id) DO UPDATE SET
+                       value_json = excluded.value_json,
+                       updated_at = excluded.updated_at""",
+                [
+                    (case_id, question_id, value_json, _iso(timestamp))
+                    for question_id, value_json in encoded_answers
+                ],
+            )
+            changed = connection.execute(
+                """UPDATE cases SET age = ?, sex = ?, chief_complaint = ?,
+                   revision = revision + 1, updated_at = ?
+                   WHERE id = ? AND revision = ? AND status = 'draft'
+                     AND analysis_status = 'not_started'""",
+                (
+                    age,
+                    sex,
+                    complaint,
+                    _iso(timestamp),
+                    case_id,
+                    expected_revision,
+                ),
+            ).rowcount
+            if changed != 1:
+                self._raise_case_cas_failure(
+                    connection,
+                    case_id,
+                    expected_revision,
+                    {"draft"},
+                )
+            updated = self._required_case(case_id, connection)
+            self._store_idempotency(
+                connection,
+                actor=patient_id,
+                operation="save_patient_intake",
+                resource_id=case_id,
+                key=idempotency_key,
+                payload_hash=payload_hash,
+                response_type="patient_medical_record",
+                response_ref=case_id,
+                response_revision=updated.revision,
+            )
+            self.repository._insert_audit(
+                connection,
+                actor=patient_id,
+                action="patient_intake_saved",
+                resource_type="case",
+                resource_id=case_id,
+                revision=updated.revision,
+                request_id=request_id,
+            )
+            return self._patient_medical_record(
+                updated, profile, connection=connection
+            )
+
+    def get_patient_medical_record(
+        self,
+        case_id: str,
+        patient_id: str,
+    ) -> PatientMedicalRecord:
+        """Read one minimal medical record through exact patient ownership."""
+
+        self._validate_actor(patient_id)
+        with self.repository.read_snapshot() as connection:
+            case, profile = self._owned_patient_case_and_profile(
+                connection,
+                case_id=case_id,
+                patient_id=patient_id,
+            )
+            return self._patient_medical_record(
+                case,
+                profile,
+                connection=connection,
+                missing_code="RESOURCE_NOT_FOUND",
+            )
 
     def save_answers(
         self,
@@ -265,17 +482,54 @@ class CaseService:
                 case = self._required_case(case_id, connection)
                 return SubmitResult(
                     case=case, job=job,
-                    safety=evaluate_red_flags(self._red_flags(case_id, connection)),
+                    safety=self._case_safety(case, connection),
                 )
             case = self._required_case(case_id, connection)
             if case.status != "draft":
                 _fail("INVALID_STATE_TRANSITION")
             self._require_revision(case, expected_revision)
-            answers = self.repository.get_answers(case_id, connection=connection)
-            missing = CORE_QUESTIONS.difference(answers)
-            if missing:
-                _fail("VALIDATION_ERROR")
-            raw_text = self._build_case_text(answers)
+            if self._questionnaire_required:
+                # Legacy structured-questionnaire submit path.
+                answers = self.repository.get_answers(case_id, connection=connection)
+                missing = CORE_QUESTIONS.difference(answers)
+                if missing:
+                    _fail("VALIDATION_ERROR")
+                raw_text = self._build_case_text(answers)
+                flags = self._validated_red_flags(answers.get("red_flags"))
+            else:
+                # EMR-based submit (decision G): 主诉 + 现病史, no questionnaire.
+                complaint = case.chief_complaint.strip()
+                if not complaint:
+                    _fail("VALIDATION_ERROR")
+                # Sufficiency gate (decision D): when the Critical Agent is
+                # enabled, submission is allowed only after a sufficient
+                # assessment. ``disabled`` proceeds directly (decision C).
+                if self._critical_agent_mode != "disabled":
+                    latest = self.repository.get_latest_critical_assessment(
+                        case_id, connection=connection
+                    )
+                    if (
+                        latest is None
+                        or not latest.sufficient
+                        or latest.assessed_at < case.updated_at
+                    ):
+                        _fail("CRITICAL_ASSESSMENT_REQUIRED")
+                present_illness = self.repository.get_present_illness(
+                    case_id, connection=connection
+                )
+                if (
+                    type(case.age) is not int
+                    or not 0 <= case.age <= 150
+                    or case.sex not in {"男", "女"}
+                ):
+                    _fail("VALIDATION_ERROR")
+                raw_text = self._build_emr_case_text(
+                    complaint,
+                    present_illness,
+                    age=case.age,
+                    sex=case.sex,
+                )
+                flags = extract_red_flags_from_clinical_text(raw_text)
             redacted_text: str | None = None
             count: int | None = None
             redaction_failed = False
@@ -290,7 +544,6 @@ class CaseService:
                 raw_text = ""
                 redacted_text = None
                 raise ProblemException("VALIDATION_ERROR")
-            flags = self._validated_red_flags(answers.get("red_flags"))
             safety = evaluate_red_flags(flags)
             timestamp = _now()
             job = self._insert_job(connection, case_id, timestamp)
@@ -354,7 +607,7 @@ class CaseService:
                 case = self._required_case(case_id, connection)
                 return SubmitResult(
                     case=case, job=job,
-                    safety=evaluate_red_flags(self._red_flags(case_id, connection)),
+                    safety=self._case_safety(case, connection),
                 )
             case = self._required_case(case_id, connection)
             if (
@@ -392,7 +645,7 @@ class CaseService:
             )
             return SubmitResult(
                 case=updated, job=job,
-                safety=evaluate_red_flags(self._red_flags(case_id, connection)),
+                safety=self._case_safety(updated, connection),
             )
 
     def get_case(self, case_id: str) -> CaseRecord:
@@ -408,6 +661,364 @@ class CaseService:
         if not case.redacted_case_text:
             _fail("INVALID_STATE_TRANSITION")
         return AgentCase(case_id=case.id, case_text=case.redacted_case_text)
+
+    def assess_critical(
+        self,
+        case_id: str,
+        patient_id: str,
+        *,
+        idempotency_key: str | None = None,
+        request_id: str | None = None,
+    ) -> CriticalAssessment:
+        """Run one Critical Agent sufficiency round over the current EMR.
+
+        The assessment is append-only and idempotent per key. ``disabled`` mode
+        (decision C) never calls the agent: it returns a sufficient verdict with
+        a patient-facing notice so the patient can submit immediately. The
+        round-limit override (decision E) unlocks submission with a notice once
+        ``round >= max_rounds`` (``max_rounds=0`` = unlimited).
+        """
+
+        self._validate_actor(patient_id)
+        if idempotency_key is not None:
+            self._validate_key(idempotency_key)
+        mode = self._critical_agent_mode
+        max_rounds = self._max_clarification_rounds
+        if idempotency_key is not None:
+            # Expired idempotency rows may need deletion, so this lookup uses a
+            # short write transaction. No Agent/provider call occurs under it.
+            with self.repository.transaction() as connection:
+                replay_case, _profile = self._owned_patient_case_and_profile(
+                    connection, case_id=case_id, patient_id=patient_id,
+                )
+                payload_hash = _canonical_hash(
+                    {
+                        "case_id": case_id,
+                        "mode": mode,
+                        "round": "current",
+                        "revision": replay_case.revision,
+                    }
+                )
+                replay = self._idempotency_replay(
+                    connection, actor=patient_id, operation="assess_critical",
+                    resource_id=case_id, key=idempotency_key,
+                    payload_hash=payload_hash,
+                )
+                if replay is not None:
+                    stored = self.repository.get_latest_critical_assessment(
+                        case_id, connection=connection
+                    )
+                    if stored is None:
+                        _fail("RESOURCE_NOT_FOUND")
+                    return self._critical_assessment_from_record(stored)
+
+        with self.repository.read_snapshot() as connection:
+            case, profile = self._owned_patient_case_and_profile(
+                connection, case_id=case_id, patient_id=patient_id,
+            )
+            if case.status != "draft" or case.analysis_status != "not_started":
+                _fail("INVALID_STATE_TRANSITION")
+            medical_record = self._patient_medical_record(
+                case, profile, connection=connection
+            )
+            snapshot_revision = case.revision
+            round_number = self.repository.count_clarification_exchanges(
+                case_id, connection=connection
+            )
+
+        # A Critical verdict is meaningful only for the exact EMR revision it
+        # assessed. Binding the idempotency payload to that revision prevents a
+        # reused key from replaying a verdict after the patient edits the case.
+        payload_hash = _canonical_hash(
+            {
+                "case_id": case_id,
+                "mode": mode,
+                "round": "current",
+                "revision": snapshot_revision,
+            }
+        )
+
+        assessed_at = _now()
+        if mode == "disabled":
+            assessment = CriticalAssessment(
+                case_id=case_id, mode="disabled", sufficient=True,
+                missing_dimensions=[], follow_up_prompts=[], confidence=1.0,
+                agent_version="gastromas-critical-disabled",
+                assessed_at=assessed_at, round=round_number,
+                max_rounds=max_rounds,
+                notice=(
+                    "未启用信息充分性核查，当前信息可能不足以支撑准确诊断，"
+                    "建议尽量描述详细。"
+                ),
+            )
+        else:
+            agent = self._critical_agent
+            if agent is None:
+                _fail("CRITICAL_AGENT_UNAVAILABLE")
+            agent_case = CriticalAgentCase(
+                case_id=case_id, medical_record=medical_record,
+            )
+            try:
+                raw_verdict = agent.assess(agent_case)
+                verdict = SufficiencyVerdict.model_validate(raw_verdict)
+            except CriticalAgentError:
+                raise
+            except ValidationError:
+                raise CriticalAgentError(
+                    "CRITICAL_AGENT_RESPONSE_INVALID"
+                ) from None
+            except Exception:
+                raise CriticalAgentError("CRITICAL_AGENT_UNAVAILABLE") from None
+            if (
+                verdict.case_id != case_id
+                or verdict.agent_version != agent.agent_version
+            ):
+                raise CriticalAgentError("CRITICAL_AGENT_RESPONSE_INVALID")
+            notice: str | None = None
+            sufficient = verdict.sufficient
+            prompts = verdict.follow_up_prompts
+            if (
+                max_rounds > 0
+                and round_number >= max_rounds
+                and not sufficient
+            ):
+                # Decision E: 超限不强制阻断，仅提示 — unlock submission.
+                sufficient = True
+                prompts = []
+                notice = (
+                    "已达到补充问诊轮数上限，可继续提交；"
+                    "建议尽量描述详细以提升诊断准确性。"
+                )
+            assessment = CriticalAssessment(
+                case_id=case_id, mode=mode, sufficient=sufficient,
+                missing_dimensions=verdict.missing_dimensions,
+                follow_up_prompts=prompts, confidence=verdict.confidence,
+                agent_version=agent.agent_version,
+                assessed_at=assessed_at,
+                round=round_number, max_rounds=max_rounds, notice=notice,
+            )
+
+        with self.repository.transaction() as connection:
+            current, _profile = self._owned_patient_case_and_profile(
+                connection, case_id=case_id, patient_id=patient_id,
+            )
+            if (
+                current.status != "draft"
+                or current.analysis_status != "not_started"
+            ):
+                _fail("INVALID_STATE_TRANSITION")
+            if current.revision != snapshot_revision:
+                _fail("VERSION_CONFLICT")
+            if idempotency_key is not None:
+                replay = self._idempotency_replay(
+                    connection, actor=patient_id, operation="assess_critical",
+                    resource_id=case_id, key=idempotency_key,
+                    payload_hash=payload_hash,
+                )
+                if replay is not None:
+                    stored = self.repository.get_latest_critical_assessment(
+                        case_id, connection=connection
+                    )
+                    if stored is None:
+                        _fail("RESOURCE_NOT_FOUND")
+                    return self._critical_assessment_from_record(stored)
+            self.repository.insert_critical_assessment(
+                connection=connection, case_id=case_id, mode=assessment.mode,
+                sufficient=assessment.sufficient,
+                missing_dimensions_json=self._serialize_missing_dimensions(
+                    assessment.missing_dimensions
+                ),
+                follow_up_prompts_json=self._serialize_follow_up_prompts(
+                    assessment.follow_up_prompts
+                ),
+                confidence=assessment.confidence,
+                agent_version=assessment.agent_version,
+                round=assessment.round, max_rounds=assessment.max_rounds,
+                notice=assessment.notice, assessed_at=assessment.assessed_at,
+            )
+            if idempotency_key is not None:
+                self._store_idempotency(
+                    connection, actor=patient_id, operation="assess_critical",
+                    resource_id=case_id, key=idempotency_key,
+                    payload_hash=payload_hash, response_type="critical_assessment",
+                    response_ref=case_id, response_revision=current.revision,
+                )
+            self.repository._insert_audit(
+                connection, actor=patient_id, action="critical_assessed",
+                resource_type="case", resource_id=case_id,
+                revision=current.revision, request_id=request_id,
+            )
+            return assessment
+
+    def get_latest_critical_assessment(
+        self,
+        case_id: str,
+        patient_id: str,
+    ) -> CriticalAssessment | None:
+        """Return the newest stored assessment for an owned case, or None."""
+
+        self._validate_actor(patient_id)
+        with self.repository.read_snapshot() as connection:
+            case, _profile = self._owned_patient_case_and_profile(
+                connection, case_id=case_id, patient_id=patient_id,
+            )
+            record = self.repository.get_latest_critical_assessment(
+                case_id, connection=connection
+            )
+            if record is not None and record.assessed_at < case.updated_at:
+                # A changed intake/clarification invalidates the prior verdict.
+                # The next patient-page load must assess the current EMR rather
+                # than render prompts for an older revision.
+                record = None
+            if record is None:
+                # When the Critical Agent is disabled and no assessment was ever
+                # stored, synthesise the disabled-mode verdict so the patient UI
+                # can render the decision-C notice without a prior POST.
+                if self._critical_agent_mode == "disabled":
+                    return CriticalAssessment(
+                        case_id=case.id, mode="disabled", sufficient=True,
+                        missing_dimensions=[], follow_up_prompts=[],
+                        confidence=1.0,
+                        agent_version="gastromas-critical-disabled",
+                        assessed_at=case.updated_at, round=0,
+                        max_rounds=self._max_clarification_rounds,
+                        notice=(
+                            "未启用信息充分性核查，当前信息可能不足以支撑准确诊断，"
+                            "建议尽量描述详细。"
+                        ),
+                    )
+                return None
+            return self._critical_assessment_from_record(record)
+
+    def save_clarification(
+        self,
+        case_id: str,
+        patient_id: str,
+        answers: Sequence[ClarificationAnswer] | Mapping[str, object],
+        expected_revision: int,
+        *,
+        idempotency_key: str,
+        request_id: str | None = None,
+    ) -> ClarificationResult:
+        """Append one clarification round to the present illness and bump revision.
+
+        Each answer must reference a ``prompt_id`` from the latest assessment's
+        follow-up prompts (decision B/D): the patient answers the open prompts,
+        the text is folded into ``present_illness`` as one body with the EMR,
+        and the case revision advances so the EMR preview page can re-assess.
+        """
+
+        self._validate_actor(patient_id)
+        self._validate_revision(expected_revision)
+        self._validate_key(idempotency_key)
+        normalized = self._normalize_clarification_answers(answers)
+        payload_hash = _canonical_hash(
+            {"answers": [a.model_dump(mode="json") for a in normalized],
+             "expected_revision": expected_revision}
+        )
+        with self.repository.transaction() as connection:
+            case, profile = self._owned_patient_case_and_profile(
+                connection, case_id=case_id, patient_id=patient_id,
+            )
+            replay = self._idempotency_replay(
+                connection, actor=patient_id, operation="save_clarification",
+                resource_id=case_id, key=idempotency_key,
+                payload_hash=payload_hash,
+            )
+            if replay is not None:
+                updated = self._required_case(case_id, connection)
+                exchanges = self.repository.list_clarification_exchanges(
+                    case_id, connection=connection
+                )
+                if not exchanges:
+                    _fail("RESOURCE_NOT_FOUND")
+                return ClarificationResult(
+                    exchange=self._exchange_from_record(exchanges[-1]),
+                    case=updated,
+                )
+            if case.status != "draft" or case.analysis_status != "not_started":
+                _fail("INVALID_STATE_TRANSITION")
+            self._require_revision(case, expected_revision)
+            latest = self.repository.get_latest_critical_assessment(
+                case_id, connection=connection
+            )
+            if latest is None or latest.sufficient:
+                # No open follow-ups to answer — nothing to clarify.
+                _fail("INVALID_STATE_TRANSITION")
+            prompts = self._parse_follow_up_prompts(latest.follow_up_prompts_json)
+            prompt_by_id = {p.id: p for p in prompts}
+            for answer in normalized:
+                if answer.prompt_id not in prompt_by_id:
+                    _fail("VALIDATION_ERROR")
+            existing_illness = self.repository.get_present_illness(
+                case_id, connection=connection
+            )
+            appended = self._render_clarification_text(normalized, prompt_by_id)
+            new_illness = (
+                appended if not existing_illness.strip()
+                else f"{existing_illness.strip()}\n{appended}"
+            )
+            if len(new_illness) > 8_000:
+                _fail("VALIDATION_ERROR")
+            timestamp = _now()
+            self.repository.upsert_present_illness(
+                case_id, new_illness, updated_at=timestamp, connection=connection,
+            )
+            round_number = self.repository.count_clarification_exchanges(
+                case_id, connection=connection
+            ) + 1
+            exchange_id = self.repository.insert_clarification_exchange(
+                connection=connection, case_id=case_id, round=round_number,
+                prompts_json=self._serialize_follow_up_prompts(prompts),
+                answers_json=self._serialize_clarification_answers(normalized),
+                appended_present_illness=appended, created_at=timestamp,
+            )
+            changed = connection.execute(
+                """UPDATE cases SET revision = revision + 1, updated_at = ?
+                   WHERE id = ? AND revision = ? AND status = 'draft'
+                     AND analysis_status = 'not_started'""",
+                (_iso(timestamp), case_id, expected_revision),
+            ).rowcount
+            if changed != 1:
+                self._raise_case_cas_failure(
+                    connection, case_id, expected_revision, {"draft"}
+                )
+            updated = self._required_case(case_id, connection)
+            self._store_idempotency(
+                connection, actor=patient_id, operation="save_clarification",
+                resource_id=case_id, key=idempotency_key,
+                payload_hash=payload_hash, response_type="clarification_exchange",
+                response_ref=exchange_id, response_revision=updated.revision,
+            )
+            self.repository._insert_audit(
+                connection, actor=patient_id, action="clarification_saved",
+                resource_type="case", resource_id=case_id,
+                revision=updated.revision, request_id=request_id,
+            )
+            exchanges = self.repository.list_clarification_exchanges(
+                case_id, connection=connection
+            )
+            return ClarificationResult(
+                exchange=self._exchange_from_record(exchanges[-1]),
+                case=updated,
+            )
+
+    def list_clarification_exchanges(
+        self,
+        case_id: str,
+        patient_id: str,
+    ) -> list[ClarificationExchange]:
+        """Return the full clarification history for an owned case."""
+
+        self._validate_actor(patient_id)
+        with self.repository.read_snapshot() as connection:
+            self._owned_patient_case_and_profile(
+                connection, case_id=case_id, patient_id=patient_id,
+            )
+            rows = self.repository.list_clarification_exchanges(
+                case_id, connection=connection
+            )
+            return [self._exchange_from_record(row) for row in rows]
 
     def list_doctor_cases(self, doctor_id: str) -> list[DoctorQueueRecord]:
         self._validate_actor(doctor_id)
@@ -962,6 +1573,113 @@ class CaseService:
             _fail("RESOURCE_NOT_FOUND")
         return case
 
+    def _owned_patient_case_and_profile(
+        self,
+        connection: sqlite3.Connection,
+        *,
+        case_id: str,
+        patient_id: str,
+    ) -> tuple[CaseRecord, PatientProfileRecord]:
+        case = self.repository.get_case(case_id, connection=connection)
+        if case is None or not self.repository.patient_owns_case(
+            patient_id,
+            case_id,
+            connection=connection,
+        ):
+            _fail("RESOURCE_NOT_FOUND")
+        profile = self.repository.get_patient_profile(
+            patient_id,
+            connection=connection,
+        )
+        if profile is None:
+            raise PatientIntakeError()
+        return case, profile
+
+    @staticmethod
+    def _normalize_chief_complaint(value: object) -> str:
+        if type(value) is not str:
+            _fail("VALIDATION_ERROR")
+        normalized = value.strip()
+        if not normalized or len(normalized) > 500:
+            _fail("VALIDATION_ERROR")
+        return normalized
+
+    @staticmethod
+    def _normalize_intake_source(
+        source: object,
+        transcription_id: object,
+    ) -> tuple[Literal["voice", "text"], str | None]:
+        if type(source) is not str or source not in {"voice", "text"}:
+            _fail("VALIDATION_ERROR")
+        if transcription_id is None:
+            if source == "voice":
+                _fail("VALIDATION_ERROR")
+            return source, None  # type: ignore[return-value]
+        if source == "text":
+            _fail("VALIDATION_ERROR")
+        valid = False
+        if type(transcription_id) is str:
+            try:
+                parsed = UUID(transcription_id)
+                valid = parsed.version == 4 and str(parsed) == transcription_id
+            except ValueError:
+                valid = False
+        if not valid:
+            _fail("VALIDATION_ERROR")
+        return source, transcription_id  # type: ignore[return-value]
+
+    @staticmethod
+    def _profile_demographics(
+        profile: PatientProfileRecord,
+        case_created_at: datetime,
+    ) -> tuple[int, Literal["男", "女"], Literal["male", "female"]]:
+        age = age_on_case_creation(profile.birth_date, case_created_at)
+        if profile.sex == "男":
+            return age, "男", "male"
+        if profile.sex == "女":
+            return age, "女", "female"
+        raise PatientIntakeError()
+
+    def _patient_medical_record(
+        self,
+        case: CaseRecord,
+        profile: PatientProfileRecord,
+        *,
+        connection: sqlite3.Connection | None = None,
+        missing_code: Literal["INVALID_STATE_TRANSITION", "RESOURCE_NOT_FOUND"] = (
+            "INVALID_STATE_TRANSITION"
+        ),
+    ) -> PatientMedicalRecord:
+        patient_name = profile.display_name.strip()
+        complaint = case.chief_complaint.strip()
+        if (
+            not patient_name
+            or patient_name != profile.display_name
+            or not complaint
+            or complaint != case.chief_complaint
+            or len(complaint) > 500
+        ):
+            if not patient_name or patient_name != profile.display_name:
+                raise PatientIntakeError()
+            _fail(missing_code)
+        age, sex, _sex_code = self._profile_demographics(
+            profile,
+            case.created_at,
+        )
+        present_illness = self.repository.get_present_illness(
+            case.id, connection=connection
+        )
+        return PatientMedicalRecord(
+            case_id=case.id,
+            patient_name=patient_name,
+            age=age,
+            sex=sex,
+            chief_complaint=complaint,
+            present_illness=present_illness,
+            updated_at=case.updated_at,
+            revision=case.revision,
+        )
+
     def _raise_case_cas_failure(
         self,
         connection: sqlite3.Connection,
@@ -1128,6 +1846,25 @@ class CaseService:
         answers = self.repository.get_answers(case_id, connection=connection)
         return self._validated_red_flags(answers.get("red_flags"))
 
+    def _case_safety(
+        self,
+        case: CaseRecord,
+        connection: sqlite3.Connection,
+    ) -> SafetyResult:
+        if self._questionnaire_required:
+            return evaluate_red_flags(self._red_flags(case.id, connection))
+        text = case.raw_case_text
+        if not text:
+            text = self._build_emr_case_text(
+                case.chief_complaint,
+                self.repository.get_present_illness(
+                    case.id, connection=connection
+                ),
+                age=case.age,
+                sex=case.sex,
+            )
+        return evaluate_red_flags(extract_red_flags_from_clinical_text(text))
+
     @staticmethod
     def _build_case_text(answers: Mapping[str, AnswerValue]) -> str:
         lines: list[str] = []
@@ -1152,6 +1889,158 @@ class CaseService:
         if not text or len(text) > 8_000:
             _fail("VALIDATION_ERROR")
         return text
+
+    @staticmethod
+    def _build_emr_case_text(
+        chief_complaint: str,
+        present_illness: str,
+        *,
+        age: int | None = None,
+        sex: str | None = None,
+    ) -> str:
+        """Build diagnosis input from authoritative demographics and the EMR.
+
+        Patient name is deliberately excluded because it is unnecessary PHI for
+        diagnosis. Age and sex materially affect clinical interpretation and are
+        already sourced from the authenticated patient profile.
+        """
+
+        lines: list[str] = []
+        if age is not None:
+            lines.append(f"年龄：{age}岁")
+        if sex in {"男", "女", "未知"}:
+            lines.append(f"性别：{sex}")
+        lines.append(f"主诉：{chief_complaint}")
+        illness = present_illness.strip()
+        if illness:
+            lines.append(f"现病史：{illness}")
+        text = "\n".join(lines)
+        if not text or len(text) > 8_000:
+            _fail("VALIDATION_ERROR")
+        return text
+
+    @staticmethod
+    def _serialize_missing_dimensions(
+        dimensions: Sequence[MissingDimension],
+    ) -> str:
+        return json.dumps(
+            [d.model_dump(mode="json") for d in dimensions],
+            ensure_ascii=False, separators=(",", ":"),
+        )
+
+    @staticmethod
+    def _serialize_follow_up_prompts(prompts: Sequence[FollowUpPrompt]) -> str:
+        return json.dumps(
+            [p.model_dump(mode="json") for p in prompts],
+            ensure_ascii=False, separators=(",", ":"),
+        )
+
+    @staticmethod
+    def _serialize_clarification_answers(
+        answers: Sequence[ClarificationAnswer],
+    ) -> str:
+        return json.dumps(
+            [a.model_dump(mode="json") for a in answers],
+            ensure_ascii=False, separators=(",", ":"),
+        )
+
+    @staticmethod
+    def _parse_missing_dimensions(raw: str) -> list[MissingDimension]:
+        try:
+            payload = json.loads(raw)
+            return [MissingDimension.model_validate(item) for item in payload]
+        except (ValidationError, ValueError, TypeError):
+            _fail("INTERNAL_ERROR")
+
+    @staticmethod
+    def _parse_follow_up_prompts(raw: str) -> list[FollowUpPrompt]:
+        try:
+            payload = json.loads(raw)
+            return [FollowUpPrompt.model_validate(item) for item in payload]
+        except (ValidationError, ValueError, TypeError):
+            _fail("INTERNAL_ERROR")
+
+    @staticmethod
+    def _normalize_clarification_answers(
+        answers: Sequence[ClarificationAnswer] | Mapping[str, object],
+    ) -> list[ClarificationAnswer]:
+        if isinstance(answers, Mapping):
+            items = answers.get("answers")
+            if not isinstance(items, list):
+                _fail("VALIDATION_ERROR")
+            raw = items
+        else:
+            raw = list(answers)
+        if not raw or len(raw) > 12:
+            _fail("VALIDATION_ERROR")
+        normalized: list[ClarificationAnswer] = []
+        seen: set[str] = set()
+        for item in raw:
+            if isinstance(item, ClarificationAnswer):
+                normalized.append(item)
+            else:
+                try:
+                    normalized.append(ClarificationAnswer.model_validate(item))
+                except (ValidationError, ValueError, TypeError):
+                    _fail("VALIDATION_ERROR")
+            if normalized[-1].prompt_id in seen:
+                _fail("VALIDATION_ERROR")
+            seen.add(normalized[-1].prompt_id)
+        return normalized
+
+    @staticmethod
+    def _render_clarification_text(
+        answers: Sequence[ClarificationAnswer],
+        prompt_by_id: Mapping[str, FollowUpPrompt],
+    ) -> str:
+        """Render one round's answers as readable 现病史 fragments (decision B)."""
+
+        lines: list[str] = []
+        for answer in answers:
+            prompt = prompt_by_id[answer.prompt_id]
+            lines.append(f"问：{prompt.prompt_text}")
+            lines.append(f"答：{answer.value}")
+        return "\n".join(lines)
+
+    def _critical_assessment_from_record(
+        self,
+        record: CriticalAssessmentRecord,
+    ) -> CriticalAssessment:
+        return CriticalAssessment(
+            case_id=record.case_id, mode=record.mode,
+            sufficient=record.sufficient,
+            missing_dimensions=self._parse_missing_dimensions(
+                record.missing_dimensions_json
+            ),
+            follow_up_prompts=self._parse_follow_up_prompts(
+                record.follow_up_prompts_json
+            ),
+            confidence=record.confidence, agent_version=record.agent_version,
+            assessed_at=record.assessed_at, round=record.round,
+            max_rounds=record.max_rounds, notice=record.notice,
+        )
+
+    @staticmethod
+    def _exchange_from_record(
+        record: ClarificationExchangeRecord,
+    ) -> ClarificationExchange:
+        try:
+            prompts = [
+                FollowUpPrompt.model_validate(item)
+                for item in json.loads(record.prompts_json)
+            ]
+            answers = [
+                ClarificationAnswer.model_validate(item)
+                for item in json.loads(record.answers_json)
+            ]
+        except (ValidationError, ValueError, TypeError):
+            _fail("INTERNAL_ERROR")
+        return ClarificationExchange(
+            id=record.id, case_id=record.case_id, round=record.round,
+            prompts=prompts, answers=answers,
+            appended_present_illness=record.appended_present_illness,
+            created_at=record.created_at,
+        )
 
     def _insert_job(
         self,
@@ -1201,7 +2090,7 @@ class CaseService:
         if parse_failed or expires is None:
             row = None
             raise ProblemException("RESOURCE_NOT_FOUND")
-        if expires < datetime.now(UTC):
+        if expires < _now():
             connection.execute(
                 """DELETE FROM idempotency_records
                    WHERE actor = ? AND operation = ? AND resource_id = ?

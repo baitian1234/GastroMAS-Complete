@@ -11,11 +11,14 @@ import { PatientResult, PatientResultPage } from './PatientResult'
 
 const readyResult: PatientCaseView = {
   id: 'case-patient-test',
-  status: 'needs_clinician_review',
+  status: 'waiting',
   analysisStatus: 'succeeded',
   department: '消化内科',
   urgency: 'priority',
   action: '建议尽快前往医院就诊',
+  possibleDirections: ['消化系统炎症性疾病', '功能性胃肠病'],
+  recommendedExams: ['血常规', '腹部超声'],
+  management: ['请由接诊医生结合病史、查体和必要检查确认后续处理方案。'],
   preparation: ['携带已有检查结果'],
   safetyNotice: '如出现晕厥或生命体征不稳，请立即急诊处理。',
   job: null,
@@ -39,6 +42,9 @@ const pendingResult: PatientCaseView = {
   analysisStatus: 'running',
   department: null,
   action: null,
+  possibleDirections: [],
+  recommendedExams: [],
+  management: [],
   preparation: [],
   safetyNotice: '',
   job: queuedJob,
@@ -96,14 +102,36 @@ describe('PatientResult', () => {
   beforeEach(() => window.localStorage.clear())
   afterEach(() => vi.useRealTimers())
 
-  it('shows safe next steps without doctor-only analysis', () => {
+  it('shows bounded patient advice without doctor-only analysis', () => {
     renderPatientResult()
 
+    expect(screen.getByRole('heading', { name: '供就医沟通参考' })).toBeInTheDocument()
+    expect(screen.getByText('消化系统炎症性疾病')).toBeInTheDocument()
+    expect(screen.getByText('血常规')).toBeInTheDocument()
+    expect(screen.getByText('请由接诊医生结合病史、查体和必要检查确认后续处理方案。')).toBeInTheDocument()
+    expect(screen.getByText(/不是确诊结论.*请勿据此自行用药/)).toBeInTheDocument()
     expect(screen.getByText('建议科室')).toBeInTheDocument()
     expect(screen.getByText('消化内科')).toBeInTheDocument()
     expect(screen.queryByText('候选诊断')).not.toBeInTheDocument()
     expect(screen.queryByText('Evidence')).not.toBeInTheDocument()
     expect(screen.queryByText('上消化道出血可能')).not.toBeInTheDocument()
+    expect(screen.queryByText(/reasoning|confidence|provenance/i)).not.toBeInTheDocument()
+  })
+
+  it('shows provisional directions with a strong warning while awaiting doctor review', () => {
+    renderPatientResult({ status: 'needs_clinician_review' })
+
+    expect(screen.getByRole('heading', {
+      name: 'AI 初步排查方向 · 等待医生复核',
+    })).toBeInTheDocument()
+    expect(screen.getByText('当前结果需要医生复核')).toBeInTheDocument()
+    expect(screen.getByText(/当前信息不足或存在需要医生核对的内容/)).toBeInTheDocument()
+    expect(screen.getByText(/顺序不代表可能性/)).toBeInTheDocument()
+    expect(screen.getByText('可能需要排查的方向')).toBeInTheDocument()
+    expect(screen.getByText('消化系统炎症性疾病')).toBeInTheDocument()
+    expect(screen.getByText('建议与医生讨论的检查')).toBeInTheDocument()
+    expect(screen.getByText('血常规')).toBeInTheDocument()
+    expect(screen.queryByText(/reasoning|confidence|provenance/i)).not.toBeInTheDocument()
   })
 
   it('uses explicit emergency language and an alert role', () => {
@@ -115,6 +143,7 @@ describe('PatientResult', () => {
 
     expect(screen.getByRole('heading', { name: '请尽快寻求紧急医疗帮助' })).toBeInTheDocument()
     expect(screen.getByRole('alert')).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: '供就医沟通参考' })).not.toBeInTheDocument()
   })
 
   it.each([
@@ -160,6 +189,21 @@ describe('PatientResult', () => {
       await vi.advanceTimersByTimeAsync(2_000)
     })
     expect(screen.getByRole('heading', { name: '建议尽快就医' })).toBeInTheDocument()
+  })
+
+  it('keeps the completed analysis visible when assignment lookup fails', async () => {
+    renderPatientResultPage((service) => {
+      vi.spyOn(service, 'getPatientCase').mockResolvedValue(readyResult)
+      Object.assign(service, {
+        getCaseAssignment: vi.fn().mockRejectedValue(
+          new Error('private assignment service detail'),
+        ),
+      })
+    })
+
+    expect(await screen.findByRole('heading', { name: '建议尽快就医' })).toBeInTheDocument()
+    expect(screen.getByText('消化系统炎症性疾病')).toBeInTheDocument()
+    expect(screen.queryByText(/private assignment service detail/)).not.toBeInTheDocument()
   })
 
   it('aborts in-flight polling when the result page unmounts', async () => {
@@ -243,7 +287,7 @@ describe('PatientResult', () => {
     })
 
     const alert = await screen.findByRole('alert')
-    expect(alert).toHaveTextContent('未能确认操作结果，请先重新加载最新状态。')
+    expect(alert).toHaveTextContent('请求超时，请检查网络后重试。')
     expect(alert).toHaveTextContent('req-result-unknown')
     expect(screen.queryByText(/raw upstream timeout and token/)).not.toBeInTheDocument()
 

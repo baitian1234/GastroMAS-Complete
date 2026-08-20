@@ -272,6 +272,9 @@ describe('patient question flow', () => {
         urgency: 'emergency',
         department: '急诊科',
         action: '请立即联系120急救或前往最近急诊，不要自行驾车。',
+        possibleDirections: [],
+        recommendedExams: [],
+        management: [],
         preparation: [],
         safetyNotice: '危险信号优先于智能分析；请立即按急诊建议行动。',
         job: null,
@@ -384,6 +387,9 @@ describe('patient question flow', () => {
         urgency: 'emergency',
         department: '急诊科',
         action: '请立即联系120急救或前往最近急诊，不要自行驾车。',
+        possibleDirections: [],
+        recommendedExams: [],
+        management: [],
         preparation: [],
         safetyNotice: '危险信号优先于智能分析。',
         job: null,
@@ -397,7 +403,7 @@ describe('patient question flow', () => {
     await user.click(screen.getByRole('button', { name: '继续' }))
 
     expect(await screen.findByRole('heading', { name: '请尽快寻求紧急医疗帮助' })).toBeInTheDocument()
-    expect(await screen.findByText(/未能确认操作结果/)).toBeInTheDocument()
+    expect(await screen.findByText(/请求超时，请检查网络后重试/)).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: '情况允许，继续填写' }))
 
     expect(await screen.findByRole('heading', { name: '是否有长期用药' })).toBeInTheDocument()

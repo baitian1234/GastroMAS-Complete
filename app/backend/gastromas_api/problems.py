@@ -38,9 +38,14 @@ PROBLEM_SPECS = MappingProxyType({
     "IDEMPOTENCY_CONFLICT": ProblemSpec(409, "幂等键与本次请求不一致。"),
     "INVALID_STATE_TRANSITION": ProblemSpec(409, "当前状态不允许此操作。"),
     "CASE_ALREADY_CLAIMED": ProblemSpec(409, "该病例已由其他医生接诊。"),
+    "REQUEST_TIMEOUT": ProblemSpec(408, "请求超时，请检查网络后重试。", True),
     "PRECONDITION_FAILED": ProblemSpec(412, "请求条件已失效，请刷新后重试。"),
     "PAYLOAD_TOO_LARGE": ProblemSpec(413, "请求内容过大。"),
+    "UNSUPPORTED_AUDIO": ProblemSpec(415, "不支持该音频格式。"),
     "VALIDATION_ERROR": ProblemSpec(422, "请求内容不符合要求。"),
+    "PROFILE_INCOMPLETE": ProblemSpec(422, "请先补全出生日期和性别。"),
+    "NO_SPEECH_DETECTED": ProblemSpec(422, "未识别到清晰语音，请重试或改用文字输入。"),
+    "AUDIO_TOO_LONG": ProblemSpec(422, "录音时长超过限制。"),
     "PRECONDITION_REQUIRED": ProblemSpec(428, "缺少必要的版本条件。"),
     "RATE_LIMITED": ProblemSpec(429, "操作过于频繁，请稍后再试。", True),
     "INTERNAL_ERROR": ProblemSpec(500, "服务暂时不可用。", True),
@@ -48,8 +53,18 @@ PROBLEM_SPECS = MappingProxyType({
     "KG_UNAVAILABLE": ProblemSpec(503, "知识图谱暂时不可用。", True),
     "RAG_UNAVAILABLE": ProblemSpec(503, "知识检索暂时不可用。", True),
     "WORKER_UNAVAILABLE": ProblemSpec(503, "分析服务暂时不可用。", True),
+    "SPEECH_UNAVAILABLE": ProblemSpec(503, "语音转写服务暂时不可用，请改用文字输入。", True),
     "EXTERNAL_LLM_DISABLED": ProblemSpec(503, "外部模型分析未启用。"),
     "MODEL_PROVIDER_NOT_CONFIGURED": ProblemSpec(503, "模型服务未配置。"),
+    "CRITICAL_AGENT_UNAVAILABLE": ProblemSpec(
+        503, "信息充分性核查暂时不可用，请稍后重试。", True
+    ),
+    "CRITICAL_AGENT_RESPONSE_INVALID": ProblemSpec(
+        503, "信息充分性核查返回异常，请稍后重试。"
+    ),
+    "CRITICAL_ASSESSMENT_REQUIRED": ProblemSpec(
+        409, "信息尚未充分，请先完善补问后再提交。"
+    ),
 })
 PROBLEM_STATUS = MappingProxyType({
     code: spec.status_code for code, spec in PROBLEM_SPECS.items()
