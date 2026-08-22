@@ -13,6 +13,21 @@ function makeConsultationCase() {
 }
 
 describe('ConsultationWorkspace', () => {
+  it('does not repeat the patient routing department in the consultation header', () => {
+    render(
+      <ConsultationWorkspace
+        caseData={makeConsultationCase()}
+        onComplete={vi.fn().mockResolvedValue(undefined)}
+        onSave={vi.fn().mockResolvedValue(undefined)}
+      />,
+    )
+
+    const consultationHeader = screen.getByRole('heading', {
+      name: '黑便 2 天，伴头晕乏力',
+    }).closest('header')
+    expect(consultationHeader).not.toHaveTextContent('消化内科')
+  })
+
   it('serializes autosaves and sends only the latest queued draft after an in-flight save', async () => {
     let releaseFirst!: () => void
     const first = new Promise<void>((resolve) => { releaseFirst = resolve })

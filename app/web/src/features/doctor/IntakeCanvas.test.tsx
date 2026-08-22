@@ -20,7 +20,9 @@ describe('IntakeCanvas', () => {
     const content = screen.getByTestId('intake-canvas').textContent ?? ''
     expect(content.indexOf('接诊前先确认')).toBeLessThan(content.indexOf('患者故事'))
     expect(content.indexOf('患者故事')).toBeLessThan(content.indexOf('优先补问'))
-    expect(content.indexOf('优先补问')).toBeLessThan(content.indexOf('初步分析与计划'))
+    expect(content.indexOf('优先补问')).toBeLessThan(content.indexOf('分析依据与机制'))
+    expect(content.indexOf('分析依据与机制')).toBeLessThan(content.indexOf('初步鉴别方向'))
+    expect(content.indexOf('初步鉴别方向')).toBeLessThan(content.indexOf('下一步临床建议'))
     expect(screen.getAllByRole('button', { name: '接诊并记录' })).toHaveLength(1)
     expect(screen.queryByText('数据大屏')).not.toBeInTheDocument()
     expect(screen.getByRole('alert')).toHaveClass('inline-notice--warning')
@@ -37,6 +39,30 @@ describe('IntakeCanvas', () => {
     )
 
     expect(screen.getByRole('status')).toHaveClass('inline-notice--info')
+  })
+
+  it('keeps patient routing out of the clinical brief and separates analysis categories', () => {
+    const caseData = toDoctorView(makeSyntheticCase('routine-digestive'))
+    caseData.clinicalAnalysis.decisions.push({
+      id: 'route-pediatric-gastroenterology',
+      label: '小儿消化科',
+      detail: '导诊科室',
+    })
+
+    render(
+      <MemoryRouter>
+        <IntakeCanvas caseData={caseData} onStart={vi.fn()} />
+      </MemoryRouter>,
+    )
+
+    const content = screen.getByTestId('intake-canvas').textContent ?? ''
+    expect(screen.queryByText('建议接诊科室')).not.toBeInTheDocument()
+    expect(screen.queryByText('小儿消化科')).not.toBeInTheDocument()
+    expect(screen.getByText('关键线索')).toBeInTheDocument()
+    expect(screen.getByText('机制解释')).toBeInTheDocument()
+    expect(content.indexOf('优先补问')).toBeLessThan(content.indexOf('分析依据与机制'))
+    expect(content.indexOf('分析依据与机制')).toBeLessThan(content.indexOf('初步鉴别方向'))
+    expect(content.indexOf('初步鉴别方向')).toBeLessThan(content.indexOf('下一步临床建议'))
   })
 
   it('starts consultation through the supplied application action', async () => {

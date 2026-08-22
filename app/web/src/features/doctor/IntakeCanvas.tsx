@@ -1,11 +1,20 @@
 import { useState } from 'react'
-import type { DoctorCaseView } from '../../domain/triage/types'
+import type { DoctorCaseView, SourceKind } from '../../domain/triage/types'
 import { Button } from '../../ui/Button'
 import { Drawer } from '../../ui/Drawer'
 import { InlineNotice } from '../../ui/InlineNotice'
 import { noticeToneForUrgency } from '../../ui/noticeTone'
 import { EvidenceDrawer } from './EvidenceDrawer'
 import { FeedbackDialog } from './FeedbackDialog'
+import { isPatientRoutingDecision } from './clinicalDecisionPresentation'
+
+const evidenceSourceLabels: Record<SourceKind, string> = {
+  patient: '患者陈述',
+  triage: '导诊归纳',
+  doctor: '医生记录',
+  doctor_revision: '医生修订',
+  knowledge: '医学知识',
+}
 
 export interface IntakeCanvasProps {
   caseData: DoctorCaseView
@@ -16,6 +25,9 @@ export interface IntakeCanvasProps {
 
 export function IntakeCanvas({ caseData, onStart, onDefer, onFeedback }: IntakeCanvasProps) {
   const [starting, setStarting] = useState(false)
+  const clinicalDecisions = caseData.clinicalAnalysis.decisions.filter(
+    (decision) => !isPatientRoutingDecision(decision),
+  )
   const start = async () => {
     setStarting(true)
     try {
@@ -46,7 +58,6 @@ export function IntakeCanvas({ caseData, onStart, onDefer, onFeedback }: IntakeC
             <h1>{caseData.chiefComplaint}</h1>
             <p><span>{caseData.sex}</span>{caseData.age !== null && <span>{caseData.age} 岁</span>}<span>初诊</span><span>导诊更新于 {caseData.updatedAt.slice(11, 16)}</span></p>
           </div>
-          {caseData.patientResult.department && <div className="intake-route"><span>建议接诊科室</span><strong>{caseData.patientResult.department} · {caseData.urgency === 'routine' ? '常规' : caseData.urgency === 'priority' ? '优先' : '紧急'}</strong></div>}
         </header>
 
         {caseData.patientResult.safetyNotice && <InlineNotice tone={noticeToneForUrgency(caseData.urgency)} title="接诊前先确认">
@@ -72,14 +83,57 @@ export function IntakeCanvas({ caseData, onStart, onDefer, onFeedback }: IntakeC
             </section>
 
             <section className="intake-section">
-              <div className="intake-section__label"><span>03</span><h2>初步分析与计划</h2></div>
-              <div className="intake-section__body">
-                {caseData.clinicalAnalysis.candidateDirections.length > 0 && <p className="intake-assessment">{caseData.clinicalAnalysis.candidateDirections.join('；')}。</p>}
-                {caseData.clinicalAnalysis.decisions.map((decision) => (
-                  <div className="intake-plan-line" key={decision.id}><strong>{decision.label}</strong><span>{decision.detail}</span></div>
-                ))}
+              <div className="intake-section__label"><span>03</span><h2>分析依据与机制</h2></div>
+              <div className="intake-analysis-stack">
+                <section className="intake-analysis-group">
+                  <h3>关键线索</h3>
+                  {caseData.clinicalAnalysis.evidence.length > 0 ? (
+                    <ul className="intake-evidence-list">
+                      {caseData.clinicalAnalysis.evidence.map((evidence) => (
+                        <li key={evidence.id}>
+                          <strong>{evidence.label}</strong>
+                          <span>{evidenceSourceLabels[evidence.source]}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : <p className="intake-analysis-empty">当前暂无可核对的关键线索。</p>}
+                </section>
+                <section className="intake-analysis-group">
+                  <h3>机制解释</h3>
+                  {caseData.clinicalAnalysis.mechanisms.length > 0 ? (
+                    <ul className="intake-mechanism-list">
+                      {caseData.clinicalAnalysis.mechanisms.map((mechanism) => (
+                        <li key={mechanism.id}><strong>{mechanism.label}</strong><p>{mechanism.explanation}</p></li>
+                      ))}
+                    </ul>
+                  ) : <p className="intake-analysis-empty">当前暂无可核对的机制解释。</p>}
+                </section>
               </div>
             </section>
+
+            <section className="intake-section">
+              <div className="intake-section__label"><span>04</span><h2>初步鉴别方向</h2></div>
+              <div className="intake-section__body">
+                {caseData.clinicalAnalysis.candidateDirections.length > 0 ? (
+                  <ol className="intake-directions">
+                    {caseData.clinicalAnalysis.candidateDirections.map((direction) => <li key={direction}>{direction}</li>)}
+                  </ol>
+                ) : <p className="intake-analysis-empty">当前暂无可展示的鉴别方向。</p>}
+              </div>
+            </section>
+
+            {clinicalDecisions.length > 0 && (
+              <section className="intake-section">
+                <div className="intake-section__label"><span>05</span><h2>下一步临床建议</h2></div>
+                <div className="intake-section__body">
+                  <ul className="intake-clinical-decisions">
+                    {clinicalDecisions.map((decision) => (
+                      <li key={decision.id}><strong>{decision.label}</strong><span>{decision.detail}</span></li>
+                    ))}
+                  </ul>
+                </div>
+              </section>
+            )}
           </div>
 
           <aside className="intake-margin" aria-label="接诊稿来源说明">

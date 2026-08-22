@@ -1,5 +1,6 @@
 import type { DoctorCaseView, SourceKind } from '../../domain/triage/types'
 import { Drawer } from '../../ui/Drawer'
+import { isPatientRoutingDecision } from './clinicalDecisionPresentation'
 
 const sourceLabels: Record<SourceKind, string> = {
   patient: '患者回答',
@@ -11,7 +12,8 @@ const sourceLabels: Record<SourceKind, string> = {
 
 export function EvidenceDrawer({ caseData }: { caseData: DoctorCaseView }) {
   const { evidence, mechanisms, decisions, criticGaps } = caseData.clinicalAnalysis
-  const isEmpty = evidence.length === 0 && mechanisms.length === 0 && decisions.length === 0
+  const clinicalDecisions = decisions.filter((decision) => !isPatientRoutingDecision(decision))
+  const isEmpty = evidence.length === 0 && mechanisms.length === 0 && clinicalDecisions.length === 0
 
   return (
     <Drawer triggerLabel="查看证据与推理路径" title="分析来源">
@@ -43,12 +45,14 @@ export function EvidenceDrawer({ caseData }: { caseData: DoctorCaseView }) {
                 {mechanisms.map((item) => <li key={item.id}><strong>{item.label}</strong><p>{item.explanation}</p></li>)}
               </ul>
             </section>
-            <section>
-              <header><span>03</span><h3>导诊建议</h3></header>
-              <ul>
-                {decisions.map((item) => <li key={item.id}><strong>{item.label}</strong><p>{item.detail}</p></li>)}
-              </ul>
-            </section>
+            {clinicalDecisions.length > 0 && (
+              <section>
+                <header><span>03</span><h3>下一步临床建议</h3></header>
+                <ul>
+                  {clinicalDecisions.map((item) => <li key={item.id}><strong>{item.label}</strong><p>{item.detail}</p></li>)}
+                </ul>
+              </section>
+            )}
           </div>
         )}
         {criticGaps.length > 0 && (

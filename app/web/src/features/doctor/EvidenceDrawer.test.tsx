@@ -19,4 +19,22 @@ describe('EvidenceDrawer', () => {
     await user.click(screen.getByRole('button', { name: '关闭分析来源' }))
     expect(trigger).toHaveFocus()
   })
+
+  it('keeps patient routing decisions out of the doctor evidence path', async () => {
+    const user = userEvent.setup()
+    const caseData = toDoctorView(makeSyntheticCase('routine-digestive'))
+    caseData.clinicalAnalysis.decisions.push({
+      id: 'route-pediatric-gastroenterology',
+      label: '小儿消化科',
+      detail: '导诊科室',
+    })
+    render(<EvidenceDrawer caseData={caseData} />)
+
+    await user.click(screen.getByRole('button', { name: '查看证据与推理路径' }))
+
+    expect(screen.getByText('下一步临床建议')).toBeInTheDocument()
+    expect(screen.getByText('建议预约消化内科就诊')).toBeInTheDocument()
+    expect(screen.queryByText('小儿消化科')).not.toBeInTheDocument()
+    expect(screen.queryByText('导诊科室')).not.toBeInTheDocument()
+  })
 })

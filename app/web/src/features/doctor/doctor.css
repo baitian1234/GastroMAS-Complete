@@ -368,23 +368,6 @@
   border: 0;
 }
 
-.intake-route {
-  padding-top: 4px;
-  text-align: right;
-}
-
-.intake-route span {
-  display: block;
-  margin-bottom: 6px;
-  color: var(--color-muted);
-  font-size: 9px;
-}
-
-.intake-route strong {
-  color: var(--color-primary);
-  font-size: 13px;
-}
-
 .intake-document {
   display: grid;
   max-width: 980px;
@@ -453,23 +436,112 @@
   line-height: 1.6;
 }
 
-.intake-assessment {
-  font-family: var(--font-serif);
-  font-size: 16px !important;
+.intake-analysis-stack {
+  display: grid;
+  gap: 0;
 }
 
-.intake-plan-line {
-  display: grid;
-  grid-template-columns: 90px 1fr;
-  gap: 10px;
-  padding: 5px 0;
+.intake-analysis-group {
+  padding: 0 0 15px;
+  border-bottom: 1px dotted var(--color-hairline);
+}
+
+.intake-analysis-group + .intake-analysis-group {
+  padding-top: 15px;
+}
+
+.intake-analysis-group:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.intake-analysis-group h3 {
+  margin: 0 0 9px;
   color: var(--color-muted);
-  font-size: 11px;
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: .08em;
+}
+
+.intake-evidence-list,
+.intake-mechanism-list,
+.intake-directions,
+.intake-clinical-decisions {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.intake-evidence-list li,
+.intake-clinical-decisions li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: baseline;
+  padding: 7px 0;
+  border-bottom: 1px dotted var(--color-hairline);
+  font-size: 12px;
   line-height: 1.6;
 }
 
-.intake-plan-line strong {
-  color: var(--color-primary);
+.intake-evidence-list li:last-child,
+.intake-clinical-decisions li:last-child {
+  border-bottom: 0;
+}
+
+.intake-evidence-list strong,
+.intake-clinical-decisions strong {
+  color: var(--color-ink);
+}
+
+.intake-evidence-list span,
+.intake-clinical-decisions span {
+  color: var(--color-muted);
+  font-size: 10px;
+  text-align: right;
+}
+
+.intake-mechanism-list li,
+.intake-directions li {
+  position: relative;
+  padding: 7px 0 7px 15px;
+  border-bottom: 1px dotted var(--color-hairline);
+  font-size: 12px;
+  line-height: 1.65;
+}
+
+.intake-mechanism-list li:last-child,
+.intake-directions li:last-child {
+  border-bottom: 0;
+}
+
+.intake-mechanism-list li::before,
+.intake-directions li::before {
+  position: absolute;
+  top: 15px;
+  left: 1px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--color-primary);
+  content: '';
+}
+
+.intake-mechanism-list strong {
+  display: block;
+  color: var(--color-ink);
+}
+
+.intake-mechanism-list p {
+  margin: 3px 0 0;
+  color: var(--color-muted);
+}
+
+.intake-analysis-empty {
+  margin: 0;
+  color: var(--color-muted);
+  font-size: 12px;
+  line-height: 1.65;
 }
 
 .intake-margin section {
@@ -1279,6 +1351,26 @@
 .doctor-settings__success { color: #237a57; font-weight: 700; }
 
 @media (max-width: 599px) {
+  .intake-section {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+
+  .intake-action {
+    gap: 12px;
+    padding-inline: 20px;
+  }
+
+  .intake-action p {
+    max-width: 188px;
+  }
+
+  .intake-action .button {
+    flex: 0 0 auto;
+    padding-inline: 14px;
+    white-space: nowrap;
+  }
+
   .doctor-account-fields { grid-template-columns: 1fr; }
   .doctor-account-fields label.is-wide { grid-column: auto; }
   .consultation-topline > span,

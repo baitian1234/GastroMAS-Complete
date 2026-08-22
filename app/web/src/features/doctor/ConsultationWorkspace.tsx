@@ -183,7 +183,6 @@ export function ConsultationWorkspace({ caseData, onSave, onComplete, onResolveC
           <p>{[
             caseData.sex,
             caseData.age === null ? null : `${caseData.age} 岁`,
-            caseData.patientResult.department,
           ].filter(Boolean).join(' · ')}</p>
         </header>
         {caseData.patientResult.safetyNotice && <InlineNotice tone={noticeToneForUrgency(caseData.urgency)} title="安全提示">
