@@ -6,7 +6,7 @@ import { InlineNotice } from '../../ui/InlineNotice'
 import { noticeToneForUrgency } from '../../ui/noticeTone'
 import { EvidenceDrawer } from './EvidenceDrawer'
 import { FeedbackDialog } from './FeedbackDialog'
-import { isPatientRoutingDecision } from './clinicalDecisionPresentation'
+import { isNextStepClinicalRecommendation } from './clinicalDecisionPresentation'
 
 const evidenceSourceLabels: Record<SourceKind, string> = {
   patient: '患者陈述',
@@ -26,7 +26,7 @@ export interface IntakeCanvasProps {
 export function IntakeCanvas({ caseData, onStart, onDefer, onFeedback }: IntakeCanvasProps) {
   const [starting, setStarting] = useState(false)
   const clinicalDecisions = caseData.clinicalAnalysis.decisions.filter(
-    (decision) => !isPatientRoutingDecision(decision),
+    isNextStepClinicalRecommendation,
   )
   const start = async () => {
     setStarting(true)

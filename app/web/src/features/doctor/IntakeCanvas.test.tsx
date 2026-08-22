@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
@@ -63,6 +63,34 @@ describe('IntakeCanvas', () => {
     expect(content.indexOf('优先补问')).toBeLessThan(content.indexOf('分析依据与机制'))
     expect(content.indexOf('分析依据与机制')).toBeLessThan(content.indexOf('初步鉴别方向'))
     expect(content.indexOf('初步鉴别方向')).toBeLessThan(content.indexOf('下一步临床建议'))
+  })
+
+  it('keeps diagnosis labels and reasoning paths out of next-step clinical recommendations', () => {
+    const caseData = toDoctorView(makeSyntheticCase('routine-digestive'))
+    caseData.clinicalAnalysis.decisions.push(
+      { id: 'diagnosis-candidate', label: '急性胃炎', detail: '诊断候选' },
+      { id: 'differential', label: '食物过敏/不耐受', detail: '鉴别方向' },
+      { id: 'reasoning-path', label: '海鲜饮食史 → 胃黏膜刺激', detail: '推理路径' },
+      { id: 'exam', label: '血常规', detail: '推荐检查' },
+      { id: 'plan', label: '补液并观察尿量', detail: '处置建议' },
+    )
+
+    render(
+      <MemoryRouter>
+        <IntakeCanvas caseData={caseData} onStart={vi.fn()} />
+      </MemoryRouter>,
+    )
+
+    const recommendationSection = screen.getByRole('heading', {
+      name: '下一步临床建议',
+    }).closest('.intake-section')
+    expect(recommendationSection).not.toBeNull()
+    const recommendations = within(recommendationSection as HTMLElement)
+    expect(recommendations.queryByText('急性胃炎')).not.toBeInTheDocument()
+    expect(recommendations.queryByText('食物过敏/不耐受')).not.toBeInTheDocument()
+    expect(recommendations.queryByText('海鲜饮食史 → 胃黏膜刺激')).not.toBeInTheDocument()
+    expect(recommendations.getByText('血常规')).toBeInTheDocument()
+    expect(recommendations.getByText('补液并观察尿量')).toBeInTheDocument()
   })
 
   it('starts consultation through the supplied application action', async () => {
