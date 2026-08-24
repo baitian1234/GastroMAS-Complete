@@ -41,7 +41,7 @@ def _doctor(repository: Repository, *, suffix: str = "a"):
     )
 
 
-def test_v5_schema_contains_formal_identity_and_assignment_tables(tmp_path: Path) -> None:
+def test_v6_schema_contains_formal_identity_and_assignment_tables(tmp_path: Path) -> None:
     repository = Repository(tmp_path / "gastromas.sqlite3")
 
     with repository.connect() as connection:
@@ -56,7 +56,7 @@ def test_v5_schema_contains_formal_identity_and_assignment_tables(tmp_path: Path
             "SELECT version FROM schema_migrations ORDER BY version"
         ).fetchall()
 
-    assert version == 5
+    assert version == 6
     assert {
         "accounts",
         "patient_profiles",
@@ -65,7 +65,7 @@ def test_v5_schema_contains_formal_identity_and_assignment_tables(tmp_path: Path
         "case_ownership",
         "case_assignments",
     } <= tables
-    assert [row[0] for row in migrations] == [1, 2, 3, 4, 5]
+    assert [row[0] for row in migrations] == [1, 2, 3, 4, 5, 6]
 
 
 def test_patient_registration_is_atomic_and_queryable_by_normalized_username(

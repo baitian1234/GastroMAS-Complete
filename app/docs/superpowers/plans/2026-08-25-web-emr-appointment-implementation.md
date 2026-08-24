@@ -121,15 +121,15 @@
 - Modify: `app/backend/tests/test_account_repository.py`
 - Modify: `app/backend/tests/test_task6_v1_migration.py`
 
-- [ ] Write failing migration tests for V1–V5 to V6 preserving existing rows, foreign keys, indexes, WAL settings, and 0600 database permissions.
-- [ ] Write failing schema tests for `patient_appointments`: UUID id, unique `case_id`, foreign-key cascade from cases, patient account restrict, unique `(doctor_code, starts_at)`, non-null snapshots, and UTC timestamps.
-- [ ] Write failing repository transaction tests for appointment insert/read, case lookup, slot occupancy, appointment audit creation, rollback of both appointment and audit on injected failure, and idempotency record atomicity.
-- [ ] Run the focused repository/migration tests and confirm they fail because schema V6 and repository methods do not exist.
-- [ ] Increment `SCHEMA_VERSION` to 6 and add an ordinary migration using the project migration framework. Do not add schema hashes or frozen contracts.
-- [ ] Add typed appointment row/result accessors and a `BEGIN IMMEDIATE` mutation primitive that performs idempotency lookup first, validates current facts, inserts the appointment, writes the existing audit event, and persists the idempotency result in one transaction.
-- [ ] On unique conflicts, query facts by `case_id` and `(doctor_code, starts_at)` to classify the result. Do not parse SQLite exception strings.
-- [ ] Run `app/backend/.venv/bin/pytest -q app/backend/tests/test_patient_appointment_repository.py app/backend/tests/test_repository.py app/backend/tests/test_repository_sessions.py app/backend/tests/test_account_repository.py app/backend/tests/test_task6_v1_migration.py` and confirm green.
-- [ ] Run `git diff --check` and commit `feat: persist patient appointments in schema v6`.
+- [x] Write failing migration tests for V1–V5 to V6 preserving existing rows, foreign keys, indexes, WAL settings, and 0600 database permissions.
+- [x] Write failing schema tests for `patient_appointments`: UUID id, unique `case_id`, foreign-key cascade from cases, patient account restrict, unique `(doctor_code, starts_at)`, non-null snapshots, and UTC timestamps.
+- [x] Write failing repository transaction tests for appointment insert/read, case lookup, slot occupancy, appointment audit creation, rollback of both appointment and audit on injected failure, and idempotency record atomicity.
+- [x] Run the focused repository/migration tests and confirm they fail because schema V6 and repository methods do not exist.
+- [x] Increment `SCHEMA_VERSION` to 6 and add an ordinary migration using the project migration framework. Do not add schema hashes or frozen contracts.
+- [x] Add typed appointment row/result accessors and a `BEGIN IMMEDIATE` mutation primitive that allows Task 5 to perform idempotency lookup first, validate current facts, insert the appointment, write the existing audit event, and persist the idempotency result in one transaction.
+- [x] On unique conflicts, query facts by `case_id` and `(doctor_code, starts_at)` to classify the result. Do not parse SQLite exception strings.
+- [x] Run `app/backend/.venv/bin/pytest -q app/backend/tests/test_patient_appointment_repository.py app/backend/tests/test_repository.py app/backend/tests/test_repository_sessions.py app/backend/tests/test_account_repository.py app/backend/tests/test_task6_v1_migration.py` and confirm green.
+- [x] Run `git diff --check` and commit `feat: persist patient appointments in schema v6`.
 
 ## Task 5: Appointment service, strict API, authorization, and concurrency
 

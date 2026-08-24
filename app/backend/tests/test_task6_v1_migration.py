@@ -436,7 +436,7 @@ def test_real_v1_data_migrates_to_claimable_consistent_v3(
                 "SELECT version FROM schema_migrations ORDER BY version"
             )
         ]
-    assert versions == [1, 2, 3, 4, 5]
+    assert versions == [1, 2, 3, 4, 5, 6]
 
 
 def test_v1_feedback_hash_migration_failure_rolls_back_every_schema_change(

@@ -122,17 +122,17 @@ def explicit_indexes(
     return result
 
 
-def test_fresh_v5_has_exact_session_tables_indexes_and_versions(tmp_path: Path) -> None:
+def test_fresh_v6_has_exact_session_tables_indexes_and_versions(tmp_path: Path) -> None:
     repository = Repository(tmp_path / "fresh.sqlite3")
 
     with repository.connect() as connection:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 5
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 6
         assert [
             row[0]
             for row in connection.execute(
                 "SELECT version FROM schema_migrations ORDER BY version"
             )
-        ] == [1, 2, 3, 4, 5]
+        ] == [1, 2, 3, 4, 5, 6]
         assert table_columns(connection, "patient_sessions") == (
             "id",
             "case_id",
@@ -202,10 +202,10 @@ def test_fresh_v5_has_exact_session_tables_indexes_and_versions(tmp_path: Path) 
             ("cases", "case_id", "id", "NO ACTION", "CASCADE")
         ]
 
-    assert SCHEMA_VERSION == 5
+    assert SCHEMA_VERSION == 6
 
 
-def test_exact_v2_migration_matches_fresh_v5_schema(tmp_path: Path) -> None:
+def test_exact_v2_migration_matches_fresh_v6_schema(tmp_path: Path) -> None:
     fresh_path = tmp_path / "fresh.sqlite3"
     migrated_path = tmp_path / "migrated.sqlite3"
     Repository(fresh_path)
@@ -229,13 +229,13 @@ def test_migrated_metadata_is_exact_and_reopen_is_idempotent(
 
     repository = Repository(path)
     with repository.connect() as connection:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 5
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 6
         assert [
             row[0]
             for row in connection.execute(
                 "SELECT version FROM schema_migrations ORDER BY version"
             )
-        ] == [1, 2, 3, 4, 5]
+        ] == [1, 2, 3, 4, 5, 6]
     migrated_snapshot = database_snapshot(path)
 
     Repository(path)
@@ -340,10 +340,10 @@ def test_future_migration_version_is_not_downgraded_or_mutated(
     Repository(path)
     connection = sqlite3.connect(path)
     connection.execute(
-        "INSERT INTO schema_migrations(version, applied_at) VALUES (6, ?)",
+        "INSERT INTO schema_migrations(version, applied_at) VALUES (7, ?)",
         (STAMP,),
     )
-    connection.execute("PRAGMA user_version = 6")
+    connection.execute("PRAGMA user_version = 7")
     connection.commit()
     connection.close()
     before = database_snapshot(path)

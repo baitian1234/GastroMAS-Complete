@@ -35,6 +35,7 @@ EXPECTED_TABLES = {
     "case_present_illness",
     "critical_assessments",
     "clarification_exchanges",
+    "patient_appointments",
 }
 
 
@@ -64,9 +65,9 @@ def test_repository_initializes_secure_wal_database_and_idempotent_schema(
     assert journal_mode.lower() == "wal"
     assert foreign_keys == 1
     assert busy_timeout >= 1000
-    assert user_version == 5
+    assert user_version == 6
     assert EXPECTED_TABLES <= table_names
-    assert [row[0] for row in migrations] == [1, 2, 3, 4, 5]
+    assert [row[0] for row in migrations] == [1, 2, 3, 4, 5, 6]
     assert stat.S_IMODE(database.stat().st_mode) == 0o600
 
 

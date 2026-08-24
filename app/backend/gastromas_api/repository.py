@@ -25,7 +25,7 @@ from .departments import resolve_department
 from .security import SafetyResult, safe_queue_complaint
 
 
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 6
 BUSY_TIMEOUT_MS = 5_000
 Sex: TypeAlias = Literal["男", "女", "未知"]
 SessionChannel: TypeAlias = Literal["web", "mini"]
@@ -34,6 +34,9 @@ AccountStatus: TypeAlias = Literal["active", "disabled", "locked"]
 DoctorVerificationStatus: TypeAlias = Literal["pending", "approved", "rejected"]
 AssignmentStatus: TypeAlias = Literal[
     "assigned", "accepted", "declined", "completed", "superseded"
+]
+PatientAppointmentInsertOutcome: TypeAlias = Literal[
+    "created", "same_intent", "case_conflict", "slot_conflict"
 ]
 FeedbackCategory: TypeAlias = Literal[
     "helpful", "incorrect", "unsafe", "missing_information", "other"
@@ -284,6 +287,67 @@ class DoctorProfileRecord(PersistedTextRecord):
         if len(value) > 20 or any(not item or len(item) > 80 for item in value):
             raise ValueError("invalid specialties")
         return value
+
+
+class PatientAppointmentRecord(PersistedTextRecord):
+    """Immutable public-doctor booking snapshot stored independently of assignment."""
+
+    id: str
+    case_id: str
+    patient_account_id: str
+    doctor_code: str = Field(min_length=1, max_length=200)
+    doctor_name_snapshot: str = Field(min_length=1, max_length=120)
+    department_code: str = Field(min_length=1, max_length=120)
+    department_name_snapshot: str = Field(min_length=1, max_length=120)
+    starts_at: datetime
+    ends_at: datetime
+    created_at: datetime
+
+    _validate_ids = field_validator("id", "case_id", "patient_account_id")(
+        _canonical_uuid4
+    )
+    _validate_starts = field_validator("starts_at")(_aware_utc)
+    _validate_ends = field_validator("ends_at")(_aware_utc)
+    _validate_created = field_validator("created_at")(_aware_utc)
+
+    @model_validator(mode="after")
+    def validate_interval(self) -> Self:
+        if self.ends_at <= self.starts_at:
+            raise ValueError("appointment end must follow start")
+        return self
+
+
+class PatientAppointmentInsertResult(StrictRecord):
+    outcome: PatientAppointmentInsertOutcome
+    appointment: PatientAppointmentRecord
+
+
+class PatientAppointmentIdempotencyRecord(PersistedTextRecord):
+    patient_account_id: str
+    case_id: str
+    idempotency_key: str = Field(
+        min_length=8,
+        max_length=128,
+        pattern=r"^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$",
+    )
+    payload_hash: str = Field(pattern=r"^[0-9a-f]{64}$")
+    response_type: Literal["patient_appointment"]
+    appointment_id: str
+    response_revision: Literal[0]
+    created_at: datetime
+    expires_at: datetime
+
+    _validate_ids = field_validator(
+        "patient_account_id", "case_id", "appointment_id"
+    )(_canonical_uuid4)
+    _validate_created = field_validator("created_at")(_aware_utc)
+    _validate_expires = field_validator("expires_at")(_aware_utc)
+
+    @model_validator(mode="after")
+    def validate_lifetime(self) -> Self:
+        if self.expires_at <= self.created_at:
+            raise ValueError("idempotency expiry must follow creation")
+        return self
 
 
 class AccountSessionRecord(PersistedTextRecord):
@@ -1010,6 +1074,24 @@ _SCHEMA_V5_CRITICAL = (
 
 _SCHEMA_V5 = (*_SCHEMA_V4, *_SCHEMA_V5_CRITICAL)
 
+_SCHEMA_V6_APPOINTMENTS = (
+    """CREATE TABLE IF NOT EXISTS patient_appointments (
+        id TEXT PRIMARY KEY,
+        case_id TEXT NOT NULL UNIQUE REFERENCES cases(id) ON DELETE CASCADE,
+        patient_account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE RESTRICT,
+        doctor_code TEXT NOT NULL,
+        doctor_name_snapshot TEXT NOT NULL,
+        department_code TEXT NOT NULL,
+        department_name_snapshot TEXT NOT NULL,
+        starts_at TEXT NOT NULL,
+        ends_at TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        UNIQUE(doctor_code, starts_at)
+    )""",
+)
+
+_SCHEMA_V6 = (*_SCHEMA_V5, *_SCHEMA_V6_APPOINTMENTS)
+
 _V1_REQUIRED_INDEX_DEFINITIONS = {
     "idx_jobs_claim": (
         "analysis_jobs", False, ("status", "created_at", "id"),
@@ -1087,6 +1169,8 @@ _V5_REQUIRED_INDEX_DEFINITIONS = {
         "clarification_exchanges", False, ("case_id", "round", "created_at"),
     ),
 }
+
+_V6_REQUIRED_INDEX_DEFINITIONS = dict(_V5_REQUIRED_INDEX_DEFINITIONS)
 
 
 def _now() -> datetime:
@@ -1210,6 +1294,13 @@ class Repository:
             connection.close()
 
     @contextmanager
+    def appointment_mutation(self) -> Iterator[sqlite3.Connection]:
+        """Yield the single BEGIN IMMEDIATE boundary for one booking mutation."""
+
+        with self.transaction() as connection:
+            yield connection
+
+    @contextmanager
     def read_snapshot(self) -> Iterator[sqlite3.Connection]:
         """Yield one query-only SQLite snapshot and always close it."""
 
@@ -1254,6 +1345,7 @@ class Repository:
                 frozenset({1, 2, 3}): 3,
                 frozenset({1, 2, 3, 4}): 4,
                 frozenset({1, 2, 3, 4, 5}): 5,
+                frozenset({1, 2, 3, 4, 5, 6}): 6,
             }
             version_key = frozenset(versions)
             if any(version > SCHEMA_VERSION for version in versions) or (
@@ -1267,7 +1359,7 @@ class Repository:
                 failure_code = "DATABASE_CORRUPT"
             if failure_code is None:
                 if not versions:
-                    for statement in _SCHEMA_V5:
+                    for statement in _SCHEMA_V6:
                         connection.execute(statement)
                     stamp = _iso(_now())
                     connection.executemany(
@@ -1275,7 +1367,7 @@ class Repository:
                            VALUES (?, ?)""",
                         (
                             (1, stamp), (2, stamp), (3, stamp),
-                            (4, stamp), (5, stamp),
+                            (4, stamp), (5, stamp), (6, stamp),
                         ),
                     )
                 elif versions == {1}:
@@ -1342,8 +1434,18 @@ class Repository:
                            VALUES (5, ?)""",
                         (_iso(_now()),),
                     )
-                elif versions != {1, 2, 3, 4, 5}:
+                elif versions not in (
+                    {1, 2, 3, 4, 5},
+                    {1, 2, 3, 4, 5, 6},
+                ):
                     failure_code = "DATABASE_CORRUPT"
+            if failure_code is None and versions and 6 not in versions:
+                self._migrate_v5_to_v6(connection)
+                connection.execute(
+                    """INSERT INTO schema_migrations(version, applied_at)
+                       VALUES (6, ?)""",
+                    (_iso(_now()),),
+                )
             if failure_code is None:
                 connection.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
                 if not self._schema_is_valid(connection):
@@ -1445,6 +1547,7 @@ class Repository:
                     _SCHEMA_V2 if version == 2
                     else _SCHEMA_V3 if version == 3
                     else _SCHEMA_V5 if version == 5
+                    else _SCHEMA_V6 if version == 6
                     else _SCHEMA_V4
                 )
                 for statement in schema:
@@ -1521,6 +1624,13 @@ class Repository:
         if not Repository._schema_is_valid(connection, version=4):
             raise RepositoryDataError("DATABASE_CORRUPT")
         for statement in _SCHEMA_V5_CRITICAL:
+            connection.execute(statement)
+
+    @staticmethod
+    def _migrate_v5_to_v6(connection: sqlite3.Connection) -> None:
+        if not Repository._schema_is_valid(connection, version=5):
+            raise RepositoryDataError("DATABASE_CORRUPT")
+        for statement in _SCHEMA_V6_APPOINTMENTS:
             connection.execute(statement)
 
     @staticmethod
@@ -2372,6 +2482,8 @@ class Repository:
             if version == 3
             else _V5_REQUIRED_INDEX_DEFINITIONS
             if version == 5
+            else _V6_REQUIRED_INDEX_DEFINITIONS
+            if version == 6
             else _REQUIRED_INDEX_DEFINITIONS
         )
         quick = connection.execute("PRAGMA quick_check").fetchone()
@@ -2924,6 +3036,282 @@ class Repository:
             (patient_id,),
         ).fetchall()
         return tuple(self._case_record(row) for row in rows)
+
+    def insert_patient_appointment(
+        self,
+        *,
+        case_id: str,
+        patient_account_id: str,
+        doctor_code: str,
+        doctor_name_snapshot: str,
+        department_code: str,
+        department_name_snapshot: str,
+        starts_at: datetime,
+        ends_at: datetime,
+        created_at: datetime,
+        connection: sqlite3.Connection | None = None,
+    ) -> PatientAppointmentInsertResult:
+        """Insert one public booking and classify uniqueness using stored facts."""
+
+        if connection is None:
+            with self.appointment_mutation() as owned:
+                return self.insert_patient_appointment(
+                    case_id=case_id,
+                    patient_account_id=patient_account_id,
+                    doctor_code=doctor_code,
+                    doctor_name_snapshot=doctor_name_snapshot,
+                    department_code=department_code,
+                    department_name_snapshot=department_name_snapshot,
+                    starts_at=starts_at,
+                    ends_at=ends_at,
+                    created_at=created_at,
+                    connection=owned,
+                )
+        record = PatientAppointmentRecord(
+            id=str(uuid4()),
+            case_id=case_id,
+            patient_account_id=patient_account_id,
+            doctor_code=doctor_code,
+            doctor_name_snapshot=doctor_name_snapshot,
+            department_code=department_code,
+            department_name_snapshot=department_name_snapshot,
+            starts_at=starts_at,
+            ends_at=ends_at,
+            created_at=created_at,
+        )
+        try:
+            connection.execute(
+                """INSERT INTO patient_appointments(
+                    id, case_id, patient_account_id, doctor_code,
+                    doctor_name_snapshot, department_code,
+                    department_name_snapshot, starts_at, ends_at, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (
+                    record.id,
+                    record.case_id,
+                    record.patient_account_id,
+                    record.doctor_code,
+                    record.doctor_name_snapshot,
+                    record.department_code,
+                    record.department_name_snapshot,
+                    _iso(record.starts_at),
+                    _iso(record.ends_at),
+                    _iso(record.created_at),
+                ),
+            )
+        except sqlite3.IntegrityError:
+            existing_case = self.get_patient_appointment_by_case(
+                case_id,
+                connection=connection,
+            )
+            if existing_case is not None:
+                outcome: PatientAppointmentInsertOutcome = (
+                    "same_intent"
+                    if existing_case.doctor_code == record.doctor_code
+                    and existing_case.starts_at == record.starts_at
+                    else "case_conflict"
+                )
+                return PatientAppointmentInsertResult(
+                    outcome=outcome,
+                    appointment=existing_case,
+                )
+            existing_slot = self.get_patient_appointment_by_slot(
+                doctor_code=record.doctor_code,
+                starts_at=record.starts_at,
+                connection=connection,
+            )
+            if existing_slot is not None:
+                return PatientAppointmentInsertResult(
+                    outcome="slot_conflict",
+                    appointment=existing_slot,
+                )
+            raise RepositoryDataError("APPOINTMENT_INTEGRITY_ERROR") from None
+        self._insert_audit(
+            connection,
+            actor=record.patient_account_id,
+            action="appointment_created",
+            resource_type="patient_appointment",
+            resource_id=record.id,
+            revision=0,
+        )
+        return PatientAppointmentInsertResult(
+            outcome="created",
+            appointment=record,
+        )
+
+    def get_patient_appointment(
+        self,
+        appointment_id: str,
+        *,
+        connection: sqlite3.Connection | None = None,
+    ) -> PatientAppointmentRecord | None:
+        if connection is None:
+            with self.connect() as owned:
+                return self.get_patient_appointment(
+                    appointment_id,
+                    connection=owned,
+                )
+        row = connection.execute(
+            "SELECT * FROM patient_appointments WHERE id = ?",
+            (appointment_id,),
+        ).fetchone()
+        return None if row is None else self._patient_appointment_record(row)
+
+    def get_patient_appointment_by_case(
+        self,
+        case_id: str,
+        *,
+        connection: sqlite3.Connection | None = None,
+    ) -> PatientAppointmentRecord | None:
+        if connection is None:
+            with self.connect() as owned:
+                return self.get_patient_appointment_by_case(
+                    case_id,
+                    connection=owned,
+                )
+        row = connection.execute(
+            "SELECT * FROM patient_appointments WHERE case_id = ?",
+            (case_id,),
+        ).fetchone()
+        return None if row is None else self._patient_appointment_record(row)
+
+    def get_patient_appointment_by_slot(
+        self,
+        *,
+        doctor_code: str,
+        starts_at: datetime,
+        connection: sqlite3.Connection | None = None,
+    ) -> PatientAppointmentRecord | None:
+        if connection is None:
+            with self.connect() as owned:
+                return self.get_patient_appointment_by_slot(
+                    doctor_code=doctor_code,
+                    starts_at=starts_at,
+                    connection=owned,
+                )
+        row = connection.execute(
+            """SELECT * FROM patient_appointments
+               WHERE doctor_code = ? AND starts_at = ?""",
+            (doctor_code, _iso(_aware_utc(starts_at))),
+        ).fetchone()
+        return None if row is None else self._patient_appointment_record(row)
+
+    def list_occupied_appointment_slots(
+        self,
+        *,
+        starts_at: datetime,
+        ends_at: datetime,
+        connection: sqlite3.Connection | None = None,
+    ) -> frozenset[tuple[str, datetime]]:
+        start = _aware_utc(starts_at)
+        end = _aware_utc(ends_at)
+        if end <= start:
+            raise ValueError("occupied-slot range end must follow start")
+        if connection is None:
+            with self.connect() as owned:
+                return self.list_occupied_appointment_slots(
+                    starts_at=start,
+                    ends_at=end,
+                    connection=owned,
+                )
+        rows = connection.execute(
+            """SELECT doctor_code, starts_at FROM patient_appointments
+               WHERE starts_at >= ? AND starts_at < ?
+               ORDER BY doctor_code, starts_at""",
+            (_iso(start), _iso(end)),
+        ).fetchall()
+        try:
+            return frozenset(
+                (str(row["doctor_code"]), _parse_time(row["starts_at"]))
+                for row in rows
+            )
+        except (KeyError, TypeError, RepositoryDataError):
+            raise RepositoryDataError("CORRUPT_RECORD") from None
+
+    def get_patient_appointment_idempotency(
+        self,
+        *,
+        patient_account_id: str,
+        case_id: str,
+        idempotency_key: str,
+        as_of: datetime,
+        connection: sqlite3.Connection,
+    ) -> PatientAppointmentIdempotencyRecord | None:
+        instant = _aware_utc(as_of)
+        row = connection.execute(
+            """SELECT actor, resource_id, idempotency_key, payload_hash,
+                      response_type, response_ref, response_revision,
+                      created_at, expires_at
+               FROM idempotency_records
+               WHERE actor = ? AND operation = 'create_appointment'
+                 AND resource_id = ? AND idempotency_key = ?""",
+            (patient_account_id, case_id, idempotency_key),
+        ).fetchone()
+        if row is None:
+            return None
+        record = self._patient_appointment_idempotency_record(row)
+        if record.expires_at <= instant:
+            connection.execute(
+                """DELETE FROM idempotency_records
+                   WHERE actor = ? AND operation = 'create_appointment'
+                     AND resource_id = ? AND idempotency_key = ?""",
+                (patient_account_id, case_id, idempotency_key),
+            )
+            return None
+        return record
+
+    def store_patient_appointment_idempotency(
+        self,
+        *,
+        patient_account_id: str,
+        case_id: str,
+        idempotency_key: str,
+        payload_hash: str,
+        appointment_id: str,
+        created_at: datetime,
+        expires_at: datetime,
+        connection: sqlite3.Connection,
+    ) -> PatientAppointmentIdempotencyRecord:
+        record = PatientAppointmentIdempotencyRecord(
+            patient_account_id=patient_account_id,
+            case_id=case_id,
+            idempotency_key=idempotency_key,
+            payload_hash=payload_hash,
+            response_type="patient_appointment",
+            appointment_id=appointment_id,
+            response_revision=0,
+            created_at=created_at,
+            expires_at=expires_at,
+        )
+        appointment = self.get_patient_appointment(
+            record.appointment_id,
+            connection=connection,
+        )
+        if (
+            appointment is None
+            or appointment.case_id != record.case_id
+            or appointment.patient_account_id != record.patient_account_id
+        ):
+            raise RepositoryStateError("APPOINTMENT_IDEMPOTENCY_INVALID")
+        connection.execute(
+            """INSERT INTO idempotency_records(
+                actor, operation, resource_id, idempotency_key, payload_hash,
+                response_type, response_ref, response_revision,
+                created_at, expires_at
+            ) VALUES (?, 'create_appointment', ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (
+                record.patient_account_id,
+                record.case_id,
+                record.idempotency_key,
+                record.payload_hash,
+                record.response_type,
+                record.appointment_id,
+                record.response_revision,
+                _iso(record.created_at),
+                _iso(record.expires_at),
+            ),
+        )
+        return record
 
     def get_active_assignment(
         self,
@@ -4586,6 +4974,45 @@ class Repository:
                 updated_at=_parse_time(row["updated_at"]),
             )
         except (KeyError, TypeError, ValidationError, RepositoryDataError):
+            raise RepositoryDataError("CORRUPT_RECORD") from None
+
+    @staticmethod
+    def _patient_appointment_record(
+        row: Mapping[str, object],
+    ) -> PatientAppointmentRecord:
+        try:
+            return PatientAppointmentRecord(
+                id=row["id"],
+                case_id=row["case_id"],
+                patient_account_id=row["patient_account_id"],
+                doctor_code=row["doctor_code"],
+                doctor_name_snapshot=row["doctor_name_snapshot"],
+                department_code=row["department_code"],
+                department_name_snapshot=row["department_name_snapshot"],
+                starts_at=_parse_time(row["starts_at"]),
+                ends_at=_parse_time(row["ends_at"]),
+                created_at=_parse_time(row["created_at"]),
+            )
+        except (KeyError, TypeError, ValueError, ValidationError, RepositoryDataError):
+            raise RepositoryDataError("CORRUPT_RECORD") from None
+
+    @staticmethod
+    def _patient_appointment_idempotency_record(
+        row: Mapping[str, object],
+    ) -> PatientAppointmentIdempotencyRecord:
+        try:
+            return PatientAppointmentIdempotencyRecord(
+                patient_account_id=row["actor"],
+                case_id=row["resource_id"],
+                idempotency_key=row["idempotency_key"],
+                payload_hash=row["payload_hash"],
+                response_type=row["response_type"],
+                appointment_id=row["response_ref"],
+                response_revision=row["response_revision"],
+                created_at=_parse_time(row["created_at"]),
+                expires_at=_parse_time(row["expires_at"]),
+            )
+        except (KeyError, TypeError, ValueError, ValidationError, RepositoryDataError):
             raise RepositoryDataError("CORRUPT_RECORD") from None
 
     @staticmethod
