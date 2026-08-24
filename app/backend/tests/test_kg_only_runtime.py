@@ -618,3 +618,176 @@ def test_kg_only_does_not_invent_default_department_without_bound_path() -> None
     assert result.decisions.triage_departments == []
     assert result.decisions.reasoning_paths == []
     assert "消化内科" not in result.model_dump_json()
+
+
+def _kg_only_result_for_routes(
+    routes: list[str],
+    *,
+    unbound_routes: list[str] | None = None,
+):
+    decisions = [
+        {
+            "name": route,
+            "type": "TriageDepartment",
+            "support": [
+                {
+                    "mechanism": "炎症活动状态",
+                    "relation": "TRIAGE_TO",
+                    "added_score": 0.8,
+                }
+            ],
+        }
+        for route in routes
+    ]
+    decisions.extend(
+        {
+            "name": route,
+            "type": "TriageDepartment",
+            "support": [
+                {
+                    "mechanism": "伪造的未发布机制",
+                    "relation": "TRIAGE_TO",
+                    "added_score": 1.0,
+                }
+            ],
+        }
+        for route in (unbound_routes or [])
+    )
+
+    class Graph:
+        version = "graph-v1"
+
+        def score_paths(self, _text: str) -> dict[str, object]:
+            return {
+                "evidence_hits": [
+                    {
+                        "name": "腹痛",
+                        "type": "Symptom",
+                        "matched_term": "腹痛",
+                    }
+                ],
+                "mechanisms": [
+                    {
+                        "name": "炎症活动状态",
+                        "type": "ClinicalState",
+                        "score": 0.8,
+                        "support": [
+                            {
+                                "evidence": "腹痛",
+                                "relation": "SUPPORTS",
+                                "weight": 0.8,
+                            }
+                        ],
+                    }
+                ],
+                "decisions": decisions,
+            }
+
+    class Index:
+        manifest = SimpleNamespace(version="index-v1", embedder="embedder-v1")
+
+        def search(self, _text: str, _top_k: object) -> object:
+            return _valid_retrieval()
+
+    return KgOnlyRuntime(graph=Graph(), index=Index()).run(  # type: ignore[arg-type]
+        AgentCase(case_id="route-case", case_text="腹痛"),
+        lambda _stage, _value: None,
+    )
+
+
+@pytest.mark.parametrize(
+    ("route", "expected"),
+    [
+        ("儿科", "小儿科"),
+        ("胃肠外科", "胃肠外科"),
+        ("急诊", "急诊科"),
+    ],
+)
+def test_kg_only_publishes_one_canonical_route_from_shared_taxonomy(
+    route: str,
+    expected: str,
+) -> None:
+    result = _kg_only_result_for_routes([route])
+
+    assert result.decisions.triage_departments == [expected]
+    route_paths = [
+        path
+        for path in result.decisions.reasoning_paths
+        if path.decision == expected
+    ]
+    assert len(route_paths) == 1
+
+
+@pytest.mark.parametrize(
+    "routes",
+    [
+        ["呼吸内科"],
+        ["pediatrics"],
+        ["小儿外科", "妇科"],
+        ["小儿外科", "伪造科室"],
+    ],
+)
+def test_kg_only_does_not_publish_invalid_or_ambiguous_route_nodes(
+    routes: list[str],
+) -> None:
+    result = _kg_only_result_for_routes(routes)
+
+    assert result.decisions.triage_departments == []
+    assert all(
+        path.decision not in routes
+        for path in result.decisions.reasoning_paths
+    )
+    assert result.needs_clinician_review is True
+
+
+ROUTINE_CANONICAL_DEPARTMENTS = [
+    "小儿外科",
+    "小儿科",
+    "儿童保健科",
+    "新生儿科",
+    "妇科",
+    "消化内科",
+    "普通外科",
+    "胃肠外科",
+    "肝胆外科",
+    "肛肠外科",
+]
+
+
+@pytest.mark.parametrize(
+    "routes",
+    [
+        [*ROUTINE_CANONICAL_DEPARTMENTS, "急诊科"],
+        [
+            *[
+                ROUTINE_CANONICAL_DEPARTMENTS[index % 10]
+                for index in range(39)
+            ],
+            "急诊科",
+        ],
+    ],
+)
+def test_kg_only_bound_emergency_wins_even_at_late_decision_boundary(
+    routes: list[str],
+) -> None:
+    result = _kg_only_result_for_routes(routes)
+
+    assert result.decisions.triage_departments == ["急诊科"]
+    assert [
+        path.decision
+        for path in result.decisions.reasoning_paths
+        if path.decision == "急诊科"
+    ] == ["急诊科"]
+
+
+def test_kg_only_unbound_fake_emergency_never_overrides_bound_routine() -> None:
+    result = _kg_only_result_for_routes(
+        ["小儿科"],
+        unbound_routes=["急诊科"],
+    )
+
+    assert result.decisions.triage_departments == ["小儿科"]
+    assert all(
+        path.decision != "急诊科"
+        for path in result.decisions.reasoning_paths
+    )

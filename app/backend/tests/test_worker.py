@@ -2006,3 +2006,57 @@ def test_intermediate_runtime_payload_and_claim_token_are_not_persisted_or_logge
     assert captured_token
     assert captured_token[0] not in persisted + caplog.text
     assert len(runtime.calls) == 1
+
+
+@pytest.mark.parametrize(
+    ("route", "expected_department"),
+    [
+        ("胃肠外科", "gastrointestinal_surgery"),
+        ("小儿科", "pediatrics"),
+        ("儿童保健科", "child_health"),
+        ("新生儿科", "neonatology"),
+        ("妇科", "gynecology"),
+        ("pediatrics", "general_medicine"),
+        ("小儿外科专家门诊", "general_medicine"),
+    ],
+)
+def test_worker_assignment_consumes_exact_canonical_department_resolution(
+    tmp_path: Path,
+    route: str,
+    expected_department: str,
+) -> None:
+    service = CaseService(Repository(tmp_path / "routing.sqlite3"))
+    service.repository.create_doctor_account(
+        username="exact_doctor",
+        username_normalized="exact_doctor",
+        password_hash="scrypt$exact",
+        display_name="精确科室医生",
+        phone="13700000001",
+        license_number="ROUTE-EXACT",
+        department_code=expected_department,
+        title="主治医师",
+        specialties=(),
+        bio="",
+        verification_status="approved",
+        accepting_cases=True,
+        max_active_cases=8,
+    )
+    submitted_case = submitted(service, "route")
+
+    class RouteRuntime(FakeRuntime):
+        def run(
+            self,
+            case: AgentCase,
+            progress: Callable[[str, int], None],
+        ) -> AnalysisResult:
+            result = super().run(case, progress)
+            decisions = result.decisions.model_copy(
+                update={"triage_departments": [route]}
+            )
+            return result.model_copy(update={"decisions": decisions})
+
+    assert AnalysisWorker(service, RouteRuntime()).run_once() is True
+    assignment = service.repository.get_active_assignment(submitted_case.case.id)
+
+    assert assignment is not None
+    assert assignment.department_code == expected_department

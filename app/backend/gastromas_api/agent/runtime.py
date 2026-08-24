@@ -8,6 +8,7 @@ from typing import Annotated, Literal, Protocol, TypeAlias, TypeVar
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
+from ..departments import resolve_department
 from .prompts import PROMPT_VERSION, STAGE_PROMPTS, StageName
 
 
@@ -308,6 +309,7 @@ class AgentRuntime:
             },
             DiagnosisStageOutput,
         )
+        diagnosis = _canonicalize_produced_diagnosis(diagnosis)
 
         progress("critic", 90)
         critic = self._complete(
@@ -396,6 +398,24 @@ class AgentRuntime:
             raw = None
             raise AgentRunError("MODEL_RESPONSE_INVALID")
         return validated
+
+
+def _canonicalize_produced_diagnosis(
+    diagnosis: DiagnosisStageOutput,
+) -> DiagnosisStageOutput:
+    """Validate only newly produced routes without narrowing historical rows."""
+
+    departments = diagnosis.triage_departments
+    if not departments:
+        return diagnosis
+    if len(departments) != 1:
+        raise AgentRunError("MODEL_RESPONSE_INVALID")
+    resolved = resolve_department(departments)
+    if resolved.status not in {"single", "emergency"} or resolved.name is None:
+        raise AgentRunError("MODEL_RESPONSE_INVALID")
+    return diagnosis.model_copy(
+        update={"triage_departments": [resolved.name]}
+    )
 
 
 def _safe_version(value: object) -> str:

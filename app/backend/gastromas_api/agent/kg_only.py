@@ -8,6 +8,7 @@ from datetime import UTC, datetime
 
 from pydantic import ValidationError
 
+from ..departments import resolve_department
 from .runtime import (
     RETRIEVAL_LIMITS,
     AgentCase,
@@ -186,7 +187,7 @@ def _decision_output(
     published_mechanisms: frozenset[str],
 ) -> DiagnosisStageOutput:
     exams: list[str] = []
-    departments: list[str] = []
+    route_candidates: list[tuple[str, ReasoningPath]] = []
     reasoning_paths: list[ReasoningPath] = []
     mechanism_evidence = _bound_mechanism_evidence(
         kg_result,
@@ -212,21 +213,35 @@ def _decision_output(
             if bound is None:
                 continue
             mechanism, evidence = bound
-            target = exams if kind == "RecommendedExam" else departments
-            limit = 5 if kind == "RecommendedExam" else 3
-            if name in target or len(target) >= limit:
-                continue
-            target.append(name)
-            reasoning_paths.append(
-                ReasoningPath(
-                    evidence=evidence,
-                    mechanism=mechanism,
-                    decision=name,
-                    # This certifies a structurally verified graph path, not disease
-                    # likelihood or any other clinical probability.
-                    confidence=1.0,
-                )
+            path = ReasoningPath(
+                evidence=evidence,
+                mechanism=mechanism,
+                decision=name,
+                # This certifies a structurally verified graph path, not disease
+                # likelihood or any other clinical probability.
+                confidence=1.0,
             )
+            if kind == "RecommendedExam":
+                if name in exams or len(exams) >= 5:
+                    continue
+                exams.append(name)
+                reasoning_paths.append(path)
+                continue
+            if any(candidate == name for candidate, _path in route_candidates):
+                continue
+            route_candidates.append((name, path))
+
+    departments: list[str] = []
+    resolved = resolve_department([name for name, _path in route_candidates])
+    if resolved.status in {"single", "emergency"} and resolved.name is not None:
+        departments.append(resolved.name)
+        for candidate, path in route_candidates:
+            candidate_resolution = resolve_department([candidate])
+            if candidate_resolution.code == resolved.code:
+                reasoning_paths.append(
+                    path.model_copy(update={"decision": resolved.name})
+                )
+                break
     return DiagnosisStageOutput(
         diagnoses=[],
         differential_diagnoses=[],

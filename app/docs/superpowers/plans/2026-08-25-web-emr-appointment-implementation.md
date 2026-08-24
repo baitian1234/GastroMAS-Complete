@@ -76,16 +76,16 @@
 - Modify: `app/backend/tests/test_worker.py`
 - Create: `app/backend/tests/test_department_routing_matrix.py`
 
-- [ ] Write failing tests proving new Diagnosis output accepts zero or one allowed formal department, rejects/normalizes invalid route output at the producer boundary, and never inserts a default 小儿外科.
-- [ ] Write failing KG-only tests proving routing nodes/edges use the same allowed taxonomy and invalid `TriageDepartment` values are not published.
-- [ ] Write failing repository tests for known historical misroutes: 胃肠外科 is not 普通外科, `pediatrics` is not `pediatric_surgery`, and child-health/neonatology/gynecology do not collapse to `general_medicine` when recognized.
-- [ ] Run the focused tests and confirm failures against the current free-text prompt and substring resolver.
-- [ ] Update the Diagnosis prompt and runtime boundary to request only one formal allowed department when evidence is sufficient and an empty list when it is not. Keep historical persisted `AnalysisResult` permissive enough to read old unknown/multi-value rows.
-- [ ] Make KG-only route extraction consume the canonical taxonomy.
-- [ ] Delete `_department_code_for_analysis()` substring logic and make internal assignment consume `resolve_department()`. Keep the existing internal `general_medicine` fallback only when no supported internal doctor mapping exists; never expose that fallback in patient projection or appointment responses.
-- [ ] Add a synthetic production/consumer matrix covering five configured departments, one recognized no-catalog department, emergency, unmapped, and the assertion that distinct complaints do not all become pediatric surgery. Do not turn this data into a baseline or release gate.
-- [ ] Run `app/backend/.venv/bin/pytest -q app/backend/tests/test_agent_runtime.py app/backend/tests/test_kg_only_runtime.py app/backend/tests/test_account_repository.py app/backend/tests/test_worker.py app/backend/tests/test_department_routing_matrix.py` and confirm green.
-- [ ] Run `git diff --check` and commit `feat: unify diagnosis and assignment department routing`.
+- [x] Write failing tests proving new Diagnosis output accepts zero or one allowed formal department, rejects/normalizes invalid route output at the producer boundary, and never inserts a default 小儿外科.
+- [x] Write failing KG-only tests proving routing nodes/edges use the same allowed taxonomy and invalid `TriageDepartment` values are not published.
+- [x] Write failing repository tests for known historical misroutes: 胃肠外科 is not 普通外科, `pediatrics` is not `pediatric_surgery`, and child-health/neonatology/gynecology do not collapse to `general_medicine` when recognized.
+- [x] Run the focused tests and confirm failures against the current free-text prompt and substring resolver.
+- [x] Update the Diagnosis prompt and runtime boundary to request only one formal allowed department when evidence is sufficient and an empty list when it is not. Keep historical persisted `AnalysisResult` permissive enough to read old unknown/multi-value rows.
+- [x] Make KG-only route extraction consume the canonical taxonomy.
+- [x] Delete `_department_code_for_analysis()` substring logic and make internal assignment consume `resolve_department()`. Keep the existing internal `general_medicine` fallback only when no supported internal doctor mapping exists; never expose that fallback in patient projection or appointment responses.
+- [x] Add a synthetic production/consumer matrix covering five configured departments, one recognized no-catalog department, emergency, unmapped, and the assertion that distinct complaints do not all become pediatric surgery. Do not turn this data into a baseline or release gate.
+- [x] Run `app/backend/.venv/bin/pytest -q app/backend/tests/test_agent_runtime.py app/backend/tests/test_kg_only_runtime.py app/backend/tests/test_account_repository.py app/backend/tests/test_worker.py app/backend/tests/test_department_routing_matrix.py` and confirm green, with tests requiring the intentionally unshipped target KG artifact recorded separately rather than hidden.
+- [x] Run `git diff --check` and commit `feat: unify diagnosis and assignment department routing`.
 
 ## Task 3: Public doctor catalog, matching, and Shanghai-time slots
 

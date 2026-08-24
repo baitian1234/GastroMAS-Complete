@@ -21,6 +21,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 
 from .agent.runtime import AnalysisResult
 from .contracts import AnalysisErrorCode, AnalysisStage, AnalysisStatus, AnswerValue, CaseStatus, JobStatus, Urgency
+from .departments import resolve_department
 from .security import SafetyResult, safe_queue_complaint
 
 
@@ -79,6 +80,20 @@ class RepositoryStateError(RuntimeError):
     def __init__(self, code: str = "INVALID_STATE_TRANSITION") -> None:
         self.code = code
         super().__init__(code)
+
+
+def _assignment_department_code(
+    analysis: AnalysisResult,
+    *,
+    emergency: bool,
+) -> str:
+    """Resolve internal assignment without leaking its fallback to patients."""
+
+    resolved = resolve_department(
+        analysis.decisions.triage_departments,
+        urgency="emergency" if emergency else "routine",
+    )
+    return resolved.code or "general_medicine"
 
 
 class StrictRecord(BaseModel):
@@ -3107,8 +3122,9 @@ class Repository:
             analysis = self.get_analysis(str(row["id"]), connection=connection)
             if analysis is None:
                 continue
-            department = self._department_code_for_analysis(
-                analysis, emergency=row["base_urgency"] == "emergency",
+            department = _assignment_department_code(
+                analysis,
+                emergency=row["base_urgency"] == "emergency",
             )
             if self.assign_case(
                 str(row["id"]), department_code=department,
@@ -4319,8 +4335,9 @@ class Repository:
                        result_json = excluded.result_json, created_at = excluded.created_at""",
                 (job.case_id, job.id, result_json, _iso(timestamp)),
             )
-            department_code = self._department_code_for_analysis(
-                validated, emergency=case.base_urgency == "emergency",
+            department_code = _assignment_department_code(
+                validated,
+                emergency=case.base_urgency == "emergency",
             )
             self.assign_case(
                 case.id,
@@ -4336,25 +4353,6 @@ class Repository:
                 resource_id=case.id, revision=case.revision,
             )
             return case
-
-    @staticmethod
-    def _department_code_for_analysis(
-        analysis: AnalysisResult,
-        *,
-        emergency: bool,
-    ) -> str:
-        if emergency:
-            return "emergency"
-        combined = " ".join(analysis.decisions.triage_departments).lower()
-        if "急诊" in combined or "emergency" in combined:
-            return "emergency"
-        if "小儿外" in combined or "儿外" in combined or "pediatric" in combined:
-            return "pediatric_surgery"
-        if "普外" in combined or "外科" in combined or "surgery" in combined:
-            return "general_surgery"
-        if "消化" in combined or "胃肠" in combined or "gastro" in combined:
-            return "gastroenterology"
-        return "general_medicine"
 
     def fail_job(
         self,
