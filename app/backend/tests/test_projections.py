@@ -38,6 +38,7 @@ from gastromas_api.projections import (
     to_patient_view,
 )
 from gastromas_api.security import (
+    EMERGENCY_ACTION,
     ROUTINE_ACTION,
     ROUTINE_NOTICE,
     SafetyResult,
@@ -238,6 +239,7 @@ def test_emergency_projection_is_immediate_for_every_analysis_state(
 
     assert patient.urgency == "emergency"
     assert patient.department == "急诊科"
+    assert patient.department_code == "emergency"
     assert "不要自行驾车" in (patient.action or "")
 
 
@@ -262,6 +264,7 @@ def test_patient_needs_review_gets_provisional_advice_without_reasoning() -> Non
     payload = patient.model_dump(mode="json")
 
     assert patient.status == "needs_clinician_review"
+    assert patient.department_code is None
     assert "医生复核" in (patient.action or "")
     assert patient.possible_directions == [
         "待医生确认的消化道出血",
@@ -287,6 +290,7 @@ def test_patient_contract_field_set_does_not_expand() -> None:
         "analysis_status",
         "urgency",
         "department",
+        "department_code",
         "action",
         "possible_directions",
         "recommended_exams",
@@ -828,16 +832,24 @@ def test_patient_projection_rebuilds_a_distinct_safe_job_view() -> None:
 
 
 @pytest.mark.parametrize(
-    ("triage_departments", "expected_department", "manual_triage"),
+    (
+        "triage_departments",
+        "expected_department",
+        "expected_department_code",
+        "manual_triage",
+    ),
     [
-        ([], "线下医疗机构", True),
-        (["SECRET_SYSTEM_PROMPT"], "线下医疗机构", True),
-        (["消化内科"], "消化专科门诊", False),
+        ([], "线下医疗机构", None, True),
+        (["SECRET_SYSTEM_PROMPT"], "线下医疗机构", None, True),
+        (["消化内科"], "消化内科", "gastroenterology", False),
+        (["小儿外科", "儿科"], "线下医疗机构", None, True),
+        (["小儿外科", "神经内科"], "线下医疗机构", None, True),
     ],
 )
 def test_patient_triage_requires_an_exact_department_allowlist_match(
     triage_departments: list[str],
     expected_department: str,
+    expected_department_code: str | None,
     manual_triage: bool,
 ) -> None:
     analysis = analysis_result()
@@ -849,10 +861,42 @@ def test_patient_triage_requires_an_exact_department_allowlist_match(
     patient = to_patient_view(case_source(), analysis, SafetyResult.routine())
 
     assert patient.department == expected_department
+    assert patient.department_code == expected_department_code
     if manual_triage:
         assert "人工分诊" in (patient.action or "")
     else:
         assert patient.action == ROUTINE_ACTION
+
+
+def test_patient_triage_department_exact_emergency_alias_takes_precedence() -> None:
+    analysis = analysis_result()
+    decisions = analysis.decisions.model_copy(
+        update={"triage_departments": ["小儿外科", "急诊"]}
+    )
+    analysis = analysis.model_copy(update={"decisions": decisions})
+
+    patient = to_patient_view(case_source(), analysis, SafetyResult.routine())
+
+    assert patient.department == "急诊科"
+    assert patient.department_code == "emergency"
+    assert patient.action == EMERGENCY_ACTION
+    assert patient.possible_directions == []
+    assert patient.recommended_exams == []
+    assert patient.management == []
+
+
+def test_patient_triage_emergency_alias_precedes_clinician_review_protection() -> None:
+    analysis = analysis_result(needs_review=True)
+    decisions = analysis.decisions.model_copy(
+        update={"triage_departments": ["小儿外科", "急诊科"]}
+    )
+    analysis = analysis.model_copy(update={"decisions": decisions})
+
+    patient = to_patient_view(case_source(), analysis, SafetyResult.routine())
+
+    assert patient.department == "急诊科"
+    assert patient.department_code == "emergency"
+    assert patient.action == EMERGENCY_ACTION
 
 
 @pytest.mark.parametrize(

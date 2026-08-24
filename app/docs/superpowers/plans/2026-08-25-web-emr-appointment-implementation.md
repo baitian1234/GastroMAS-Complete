@@ -41,7 +41,7 @@
 - Modify: `app/backend/tests/test_api_models.py`
 - Modify: `app/backend/tests/test_assembler.py`
 
-- [ ] Write table-driven failing tests for every exact alias and canonical display name:
+- [x] Write table-driven failing tests for every exact alias and canonical display name:
   - `pediatric_surgery`: 小儿外科、儿外科
   - `pediatrics`: 小儿科、儿科
   - `child_health`: 儿童保健科
@@ -53,14 +53,14 @@
   - `hepatobiliary_surgery`: 肝胆外科
   - `colorectal_surgery`: 肛肠外科、结直肠外科
   - `emergency`: 急诊、急诊科
-- [ ] Add failing tests for trim/known punctuation normalization, exact near-miss rejection, repeated aliases for one code, different-code ambiguity, unmapped input, emergency precedence, and authoritative `urgency=emergency` override.
-- [ ] Run `app/backend/.venv/bin/pytest -q app/backend/tests/test_departments.py` and confirm failure because the resolver does not exist.
-- [ ] Implement immutable taxonomy constants, `ResolvedDepartment`, exact normalization, and `resolve_department(departments, urgency)` in `departments.py`. Do not use substring matching or age/sex inference.
-- [ ] Add `department_code: str | None` to `PatientCaseView` while preserving the existing `department` display field.
-- [ ] Replace `PATIENT_DEPARTMENT_MAP` and first-item guessing in `projections.py` with the shared resolver. An ambiguous or unmapped result exposes `department_code=None`; emergency exposes `emergency`.
-- [ ] Update strict model/projection tests and fixtures atomically.
-- [ ] Run `app/backend/.venv/bin/pytest -q app/backend/tests/test_departments.py app/backend/tests/test_projections.py app/backend/tests/test_api_models.py app/backend/tests/test_assembler.py` and confirm green.
-- [ ] Run `git diff --check` and commit `feat: add canonical department resolution`.
+- [x] Add failing tests for trim/known punctuation normalization, exact near-miss rejection, repeated aliases for one code, different-code ambiguity, unmapped input, emergency precedence, and authoritative `urgency=emergency` override.
+- [x] Run `app/backend/.venv/bin/pytest -q app/backend/tests/test_departments.py` and confirm failure because the resolver does not exist.
+- [x] Implement immutable taxonomy constants, `ResolvedDepartment`, exact normalization, and `resolve_department(departments, urgency)` in `departments.py`. Do not use substring matching or age/sex inference.
+- [x] Add `department_code: str | None` to `PatientCaseView` while preserving the existing `department` display field.
+- [x] Replace `PATIENT_DEPARTMENT_MAP` and first-item guessing in `projections.py` with the shared resolver. An ambiguous or unmapped result exposes `department_code=None`; emergency exposes `emergency`.
+- [x] Update strict model/projection tests and fixtures atomically.
+- [x] Run `app/backend/.venv/bin/pytest -q app/backend/tests/test_departments.py app/backend/tests/test_projections.py app/backend/tests/test_api_models.py app/backend/tests/test_assembler.py` and confirm green.
+- [x] Run `git diff --check` and commit `feat: add canonical department resolution`.
 
 ## Task 2: Constrain new routing output and unify internal assignment consumption
 

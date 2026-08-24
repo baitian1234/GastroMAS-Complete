@@ -31,6 +31,7 @@ from .contracts import (
     PatientCaseView,
     Urgency,
 )
+from .departments import ResolvedDepartment, resolve_department
 from .security import (
     EMERGENCY_ACTION,
     EMERGENCY_NOTICE,
@@ -52,17 +53,6 @@ PREPARATION_TEXT: dict[PreparationCode, str] = {
     "bring_medication_list": "携带当前用药清单",
     "follow_fasting_instructions": "如医疗机构已明确通知，请按要求空腹",
     "arrange_companion": "如行动不便，请安排家属陪同就医",
-}
-PATIENT_DEPARTMENT_MAP: dict[str, str] = {
-    "消化内科": "消化专科门诊",
-    "消化科": "消化专科门诊",
-    "胃肠外科": "胃肠外科门诊",
-    "普通外科": "普通外科门诊",
-    "普外科": "普通外科门诊",
-    "肝胆外科": "肝胆外科门诊",
-    "小儿外科": "小儿外科门诊",
-    "儿外科": "小儿外科门诊",
-    "儿科": "儿科门诊",
 }
 PATIENT_REVIEW_ACTION = (
     "分析结果需要医生复核，请尽快前往线下医疗机构，由医生结合检查评估。"
@@ -167,28 +157,39 @@ def to_patient_view(
     urgency = _highest_urgency(case.base_urgency, safety.urgency)
     status = _effective_status(case.status, analysis)
     department: str | None = None
+    department_code: str | None = None
     action: str | None = None
     possible_directions: list[str] = []
     recommended_exams: list[str] = []
     management: list[str] = []
     safety_notice = ROUTINE_NOTICE
+    resolved_department = resolve_department(
+        analysis.decisions.triage_departments if analysis is not None else [],
+        urgency=urgency,
+    )
 
-    if urgency == "emergency":
+    if resolved_department.status == "emergency":
         department = "急诊科"
+        department_code = "emergency"
         action = EMERGENCY_ACTION
         safety_notice = EMERGENCY_NOTICE
     elif analysis is not None and analysis.needs_clinician_review:
         department = "线下医疗机构"
         action = PATIENT_REVIEW_ACTION
     elif analysis is not None and case.analysis_status == "succeeded":
-        department, action = _patient_routing(analysis)
+        department, department_code, action = _patient_routing(resolved_department)
     elif case.analysis_status in {"queued", "running", "not_started"}:
         action = PATIENT_PENDING_ACTION
     elif case.analysis_status in {"failed", "cancelled"}:
         department = "线下医疗机构"
         action = PATIENT_UNAVAILABLE_ACTION
 
-    if _can_publish_patient_advice(case, analysis, urgency):
+    if _can_publish_patient_advice(
+        case,
+        analysis,
+        urgency,
+        routing_emergency=resolved_department.status == "emergency",
+    ):
         assert analysis is not None
         possible_directions = _patient_advice_items(
             analysis.decisions.diagnoses,
@@ -205,6 +206,7 @@ def to_patient_view(
         analysis_status=case.analysis_status,
         urgency=urgency,
         department=department,
+        department_code=department_code,
         action=action,
         possible_directions=possible_directions,
         recommended_exams=recommended_exams,
@@ -345,18 +347,21 @@ def _anonymous_display_name(case_id: str) -> str:
     return f"匿名患者·{digest}"
 
 
-def _patient_routing(analysis: AnalysisResult) -> tuple[str, str]:
-    for department in analysis.decisions.triage_departments:
-        safe_department = PATIENT_DEPARTMENT_MAP.get(department)
-        if safe_department is not None:
-            return safe_department, ROUTINE_ACTION
-    return "线下医疗机构", PATIENT_MANUAL_TRIAGE_ACTION
+def _patient_routing(
+    resolved: ResolvedDepartment,
+) -> tuple[str, str | None, str]:
+    if resolved.code is not None and resolved.name is not None:
+        action = EMERGENCY_ACTION if resolved.status == "emergency" else ROUTINE_ACTION
+        return resolved.name, resolved.code, action
+    return "线下医疗机构", None, PATIENT_MANUAL_TRIAGE_ACTION
 
 
 def _can_publish_patient_advice(
     case: CaseProjectionSource,
     analysis: AnalysisResult | None,
     urgency: Urgency,
+    *,
+    routing_emergency: bool = False,
 ) -> bool:
     """Release bounded provisional summaries; Critic state controls presentation."""
 
@@ -364,6 +369,7 @@ def _can_publish_patient_advice(
         analysis is not None
         and case.analysis_status == "succeeded"
         and urgency != "emergency"
+        and not routing_emergency
     )
 
 

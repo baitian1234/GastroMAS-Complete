@@ -324,6 +324,7 @@ class PatientCaseView(StrictContract):
     analysis_status: AnalysisStatus
     urgency: Urgency
     department: str | None
+    department_code: str | None
     action: str | None
     possible_directions: list[PatientAdviceText] = Field(max_length=10)
     recommended_exams: list[PatientAdviceText] = Field(max_length=10)

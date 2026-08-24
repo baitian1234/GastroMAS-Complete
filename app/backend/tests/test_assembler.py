@@ -315,6 +315,7 @@ def test_patient_projection_rebuilds_redacted_story_safety_and_preparation(
     assert isinstance(view, PatientCaseView)
     assert view.urgency == "emergency"
     assert view.department == "急诊科"
+    assert view.department_code == "emergency"
     assert view.job is not None and view.job.stage == "succeeded"
     assert set(view.preparation) >= {
         "携带既往检查和用药记录",
