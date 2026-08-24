@@ -35,6 +35,7 @@
 
 ### 2.2 患者端
 
+- 我方负责从患者累积病史到最终建议科室的完整导诊能力，包括模型/KG 输出约束、科室规范化和多主诉验证；
 - 分析结果首先明确显示具体建议科室；
 - 在非急症、科室可映射、已配置目录且有剩余号源时展示当天医生与号源；没有剩余号源时显示稳定空状态；
 - 医生卡片说明姓名、职称、科室、擅长方向、匹配理由和当天时间；
@@ -48,6 +49,22 @@
 - 选项数量继续由模型动态给出，前端不假设固定数量；
 - 自由文本和语音回答保持不变；
 - 不介入合作者负责的动态追问轮数、患者主动停止和模型结束判断。
+
+### 2.4 已确认视觉基准
+
+本项目只使用两个已确认效果稿作为人工视觉对照。后续讨论和验收统一使用下列稳定标识，不再使用“第几版”这种可能混淆的叫法：
+
+| 稳定标识 | 已确认来源 | 含义 |
+|---|---|---|
+| `VIS-DOCTOR-EMR-V1` | [已归档医生端效果稿](./assets/2026-08-24-doctor-emr-v1.png)，来自本任务附件 `codex-clipboard-9faeb332-6e79-443d-86a9-5dced1433187.png`，需求方与合作者最终选定的医生端第一版 | 医生电子病历正文 |
+| `VIS-PATIENT-BOOKING-V1` | 浏览器记录：2026-08-24 19:25（Asia/Shanghai）打开“患者结果与医生预约” `http://127.0.0.1:59583/patient-result-booking.html`，需求方确认“还不错” | 患者分析结果与医生号源预约页 |
+
+两个视觉基准的实现含义为：
+
+1. **医生端第一版电子病历稿**：保留现有现代化顶部导航、左侧患者队列和操作按钮，只把中间正文改成白底、细边框、明确标签列的电子病历，包含患者信息、主诉、现病史、问诊记录、系统拟诊和建议诊疗项目；
+2. **患者结果预约稿**：先展示分析结果和具体建议科室，再展示匹配的医生卡片、擅长标签、当天时段和预约确认，不出现 Demo 或非真实号源说明。
+
+医生端原图已按上述相对路径归档。患者端当时为临时本地 HTML，原服务已停止且源文件未留存；不伪造可打开的原件。后续实现以 `VIS-PATIENT-BOOKING-V1` 在本节记录的页面顺序、内容和视觉约束为权威设计说明，由需求方在人工浏览器验收时确认一致性。两个效果稿都只用于结构、层级、间距和可读性的人工对照，不转成截图 hash、像素 baseline 或新的发布 gate。
 
 ## 3. 非目标
 
@@ -93,24 +110,30 @@
 
 因此本次只统一交互呈现，不改变后端答案契约或持久化格式。
 
+### 4.4 导诊现状
+
+现有 Diagnosis Agent 和 KG-only 路径都会产生 `triage_departments`，但当前是自由文本列表；患者投影使用一份展示允许列表，内部派单又使用子串包含规则生成科室代码。这三处可以漂移，也无法证明不同主诉实际会得到不同科室。
+
+本次将导诊视为我方端到端交付：约束 Diagnosis Agent/KG-only 只输出可识别的正式科室候选，再由后端共享 canonical resolver 产生唯一 `departmentCode`。前端只消费结果，不用主诉关键词另造医学分科逻辑。
+
 ## 5. 总体架构与责任边界
 
 ### 5.1 分工
 
 | 内容 | 责任方 | 本次处理方式 |
 |---|---|---|
-| 不同主诉医学上应导诊到哪个科室 | 合作者 | 由其模型链路、知识图谱与医学规则产生，本次不修改 |
-| 动态追问轮数、患者主动停止、模型结束判断 | 合作者 | 本次不触碰状态机、Prompt、`round` 或 `maxRounds` |
+| 不同主诉应导诊到哪个科室 | 我方 | 覆盖 Diagnosis 路由 Prompt、路由相关 KG 节点/边、canonical taxonomy/resolver、结果投影与真实多主诉验收 |
+| 取消固定三轮、患者每轮主动停止、模型判断是否继续及何时结束 | 合作者 | 仅这三项行为及为实现它们必须改动的状态字段/判断属于对方；不包括问题呈现、结束状态消费、Diagnosis 导诊或其他模型/KG 能力 |
 | 医生端电子病历正文 | 我方 | 设计、实现并验收 |
 | 患者结果页、科室展示、医生目录与预约 | 我方 | 设计、实现并验收 |
 | 有选项追问统一多选 | 我方 | 只改表示层与答案顺序，不改模型链路 |
-| 最终多主诉真实环境联调 | 双方 | 合作者确认医学分科，我方确认页面与预约严格消费其结果 |
+| 多主诉真实环境导诊与预约联调 | 我方 | 从主诉、KG/模型、resolver、结果投影到预约页全链验收；对方只需保持上述三项动态追问行为的接口可合并 |
 
-真实模型/KG 的多主诉医学准确性测试不阻塞我方开始开发。我方可以用严格的固定 `departmentCode` fixture 完成合同、权限和页面测试；在最终交付前，再使用部署环境的 KG、索引和模型做联合验收。若导诊科室本身错误，由合作者修正；若页面写死、跨科显示或预约了错误科室，由我方修正。
+我方可以先用严格的固定 `departmentCode` fixture 完成消费合同、权限和页面测试，但这不能替代真实导诊测试。最终交付前必须使用目标 KG、索引和模型，从不同主诉实际跑到具体科室与医生目录。主诉到科室、科室到 code、code 到页面或页面到预约的任何错误都由我方定位和修正。
 
 ### 5.2 我方必须保证
 
-无论合作者最终如何生成科室结果，我方都必须满足以下不变量：
+我方的完整导诊与预约链必须满足以下不变量：
 
 1. 患者端不根据主诉文本自行猜科室，也不把科室写死为小儿外科；
 2. 预约目录只接受系统结果中的 canonical `departmentCode`，不能反向改变分析结果；
@@ -119,7 +142,8 @@
 5. 权威 `urgency=emergency`、纵深防御命中 `departmentCode=emergency`、`departmentCode=null` 或无法映射的科室不展示普通号源，也不允许创建常规预约；
 6. 已识别的 routine 科室没有配置目录或当天无号时显示稳定空状态，不能换成其他科室医生；
 7. 预约医生与内部派单医生继续隔离，预约不能修改科室分析或内部派单；
-8. 使用固定科室结果分别验证五个已配置正式科室、已识别但未配置目录的 routine 代码、`emergency`、`null/未映射` 和多科室歧义结果。
+8. 固定科室消费矩阵覆盖五个已配置正式科室、已识别但未配置目录的 routine 代码、`emergency`、`null/未映射` 和多科室歧义；
+9. 经评审的多主诉用例必须从真实输入开始产生预期 `departmentCode`，并至少专门证明两条明显不同的主诉不会被固定导向同一默认科室。
 
 ### 5.3 独立架构
 
@@ -273,16 +297,27 @@ type DoctorCaseDetailExtension = {
 
 - 病例属于当前正式患者账号；
 - 病例已经完成系统分析并可展示结果；
+- 分析不处于 `needs_clinician_review=true` 的现有医生复核保护状态；
 - 后端结果投影中的权威 `urgency` 不等于 `emergency`；
 - 结果投影中存在明确、已识别的 canonical `departmentCode`。
 
-结果页仍调用一次只读 options GET，用于跨刷新恢复已有预约；该读取不会创建状态。`urgency === "emergency"` 是急症判断的权威依据；`departmentCode === "emergency"` 只作为纵深防御，任一条件命中都不得生成医生号源或新建普通预约。急症且没有历史预约时，GET 返回不可预约，页面只显示既有紧急安全提示；已经存在预约时，GET 只返回历史预约快照和空 `doctors`，安全提示仍占主导。无法映射到明确科室时，结果照常显示，但没有历史预约时不出现空的医生模块。已识别的 routine 科室即使暂未配置医生目录，也可以得到空 `doctors`，页面显示“该科室今日暂无可预约医生”，不能跨科回退。
+结果页仍调用一次只读 options GET，用于跨刷新恢复已有预约；该读取不会创建状态。`urgency === "emergency"` 是急症判断的权威依据；`departmentCode === "emergency"` 只作为纵深防御，任一条件命中都不得生成医生号源或新建普通预约。急症且没有历史预约时，GET 返回不可预约，页面只显示既有紧急安全提示；已经存在预约时，GET 只返回历史预约快照和空 `doctors`，安全提示仍占主导。`needs_clinician_review=true` 时继续保留现有医生复核提示，没有历史预约时不返回新号源、不开放新预约。无法映射到明确科室时，结果照常显示，但没有历史预约时不出现空的医生模块。已识别的 routine 科室即使暂未配置医生目录，也可以得到空 `doctors`，页面显示“该科室今日暂无可预约医生”，不能跨科回退。
 
 ### 7.3 科室标识
 
-患者结果保留现有 `department: string | null` 展示字段，只新增规范化 `departmentCode: string | null`，不做破坏性重命名。预约 options 可以独立使用嵌套的 `department.code/name`。
+患者结果保留现有 `department: string | null` 展示字段，只新增规范化 `departmentCode: string | null`，不做破坏性重命名。预约 options 可以独立使用嵌套的 `department.code/name`。后端内部只有一个解析结果：
 
-首版把能够明确识别的科室别名整理成一个后端共享的 canonical department resolver，使患者结果与预约匹配对已知别名获得同一组小写代码与显示名。内部派单可以复用相同的已知代码解析结果，但继续保留自己的账号科室支持范围和既有兜底；浏览器不解析中文：
+```ts
+type ResolvedDepartment = {
+  code: string | null;
+  name: string | null;
+  status: "single" | "ambiguous" | "unmapped" | "emergency";
+};
+```
+
+Diagnosis Agent 的路由 Prompt 属于本次范围：在证据足够时，`triage_departments` 只输出一个允许列表中的正式科室名；证据不足时输出空列表，不用默认小儿外科补位。KG-only 路径中的 `TriageDepartment` 节点和 `TRIAGE_TO` 边也必须使用同一 taxonomy。为兼容历史分析或异常模型输出，resolver 仍接受列表，但不同 routine code 同时出现时会标记为 `ambiguous`，不猜主科室。
+
+首版把能够明确识别的科室别名整理成一个后端共享的 canonical department resolver，患者结果、内部派单和预约都消费这一份 `ResolvedDepartment`。内部派单仍保留自己的医生账号科室支持范围和既有兜底，但删除现有子串包含式科室判断；浏览器不解析中文：
 
 ```text
 系统分析中的科室名称/已知别名
@@ -310,7 +345,7 @@ type DoctorCaseDetailExtension = {
 
 权威 `urgency=emergency` 时必须强制输出 `departmentCode=emergency`。在权威 urgency 尚未命中时，分析中的完整值“急诊/急诊科”也可以精确映射为 `emergency`；只要任一路径命中 emergency，就优先于所有 routine code，不进入普通多科室歧义判断，也不生成普通号源。
 
-患者结果无法通过显式别名精确映射时返回 `departmentCode=null`。在没有 emergency 的前提下，同一分析若命中两个或以上不同 routine code，首版也返回 `departmentCode=null` 并视为歧义，不按列表顺序猜主科室；同一个 code 的多个合法别名不算歧义。既有 `department` 展示字段仍可保留患者安全文本，但不会因此开放预约。
+患者结果无法通过显式别名精确映射时返回 `departmentCode=null`。在没有 emergency 的前提下，同一分析若命中两个或以上不同 routine code，首版也返回 `departmentCode=null` 并视为歧义，不按列表顺序猜主科室；同一个 code 的多个合法别名不算歧义。既有 `department` 展示字段仍可保留患者安全文本，但不会因此开放预约。`needs_clinician_review=true` 时 resolver 可为内部定位保留规范结果，但患者投影和预约 API 必须继续执行现有复核保护，不因本次改造提前开放普通号源；emergency 始终优先。
 
 内部派单先使用共享 resolver；没有匹配内部医生时可以继续应用既有 `general_medicine` 兜底，但该兜底绝不能回流为患者可见科室或号源。新增或修改预约科室必须进入共享显式别名表，不能另建一份可能漂移的患者端映射。这五个预约 code 也不自动扩展内部医生注册科室；公开预约目录与内部医生账号继续隔离。
 
@@ -376,7 +411,7 @@ type AppointmentDoctorCatalogEntry = {
 | 陈涵强 | 主任医师、教授 | 新生儿复杂疑难病、危重症、感染和呼吸衰竭 |
 | 杨长仪 | 主任医师、副教授 | 新生儿呼吸衰竭、早产儿与低出生体重儿并发症、感染 |
 
-`gynecology` 目录来自[妇科公开医生列表](https://www.haodf.com/hospital/686/keshi/13713/tuijian.html?type=keshi)，只有合作者结果明确给出妇科/盆腔方向时才显示，不能作为女性腹痛的默认兜底：
+`gynecology` 目录来自[妇科公开医生列表](https://www.haodf.com/hospital/686/keshi/13713/tuijian.html?type=keshi)，只有我方 canonical 导诊结果明确给出妇科时才显示，不能作为女性腹痛的默认兜底：
 
 | 医生 | 职称 | 用于匹配的公开擅长摘要 |
 |---|---|---|
@@ -543,7 +578,7 @@ type AppointmentOptionsView = {
 
 GET 的处理顺序固定为：先校验认证与病例归属，再读取已有预约，最后才判断能否创建新预约。若病例已有预约，始终返回 `200`、持久化 `appointment` 快照和空 `doctors`；外层 `date`、`timezone` 与 `department` 从预约快照构造，其中 `date` 由 `startsAt` 按 `Asia/Shanghai` 换算，`visitDirection` 可以取当前安全文本或 `null`。这样即使当前 `departmentCode=null`，响应仍满足严格 `AppointmentOptionsView`。前端直接显示预约摘要并不再允许重新选择。即使分析结果后来变为急症、空科室或不可预约，已有记录仍作为历史事实恢复，但当前急症安全提示必须保持主导，不能把预约摘要表达成可以等待就诊的依据。
 
-只有病例没有已有预约时才应用可预约性门禁。拥有正式患者账号但病例尚未分析完成、权威 `urgency=emergency`、纵深防御命中 `departmentCode=emergency`，或 `departmentCode=null/未映射` 时，GET 固定返回 `409 APPOINTMENT_NOT_AVAILABLE`；无权病例仍返回 404。已识别的 routine 科室在没有目录、当天没有剩余号源或号源已满时都返回 `200`、空 `doctors` 和空状态所需的日期/科室信息。
+只有病例没有已有预约时才应用可预约性门禁。拥有正式患者账号但病例尚未分析完成、`needs_clinician_review=true`、权威 `urgency=emergency`、纵深防御命中 `departmentCode=emergency`，或 `departmentCode=null/未映射` 时，GET 固定返回 `409 APPOINTMENT_NOT_AVAILABLE`；无权病例仍返回 404。已识别的 routine 科室在没有目录、当天没有剩余号源或号源已满时都返回 `200`、空 `doctors` 和空状态所需的日期/科室信息。
 
 ### 9.2 创建预约
 
@@ -567,7 +602,7 @@ GET 使用现有患者只读认证依赖；GET 与 POST 都额外要求 `princip
 1. 校验正式患者账号和病例归属；
 2. 如果该病例已有相同医生和时间的预约，返回现有预约；
 3. 如果该病例已有不同预约，返回 `APPOINTMENT_ALREADY_CONFIRMED`；
-4. 仅在没有已有预约时，校验病例分析已完成、权威 `urgency` 非急症、`departmentCode` 也未命中急症防御且存在可映射 routine 科室；
+4. 仅在没有已有预约时，校验病例分析已完成、`needs_clinician_review=false`、权威 `urgency` 非急症、`departmentCode` 也未命中急症防御且存在可映射 routine 科室；
 5. 校验医生的正式科室代码与该科室完全一致，并存在于当前目录；
 6. 校验提交时间是该医生当天实际生成的时段，且尚未过去；
 7. 插入预约并写入既有非临床审计事件；
@@ -605,7 +640,7 @@ GET 使用现有患者只读认证依赖；GET 与 POST 都额外要求 `princip
 
 所有选项题的本地 draft 值统一为 `string[]`。切换辅助函数先应用普通/排他选择规则，再用当前 `prompt.options` 过滤并排序选中值；`buildAnswers` 提交前再次以 `prompt.options` 为权威顺序归一化，然后拼成现有字符串。自由文本 draft 仍为 `string`。
 
-该小改动应在合作者的追问链路版本合并并稳定后落地，避免与对方同时修改 `PatientClarificationChat` 的状态机部分。我们的差异只集中在选项呈现、选择切换辅助函数和对应测试。
+该小改动应在对方的“取消三轮上限/主动停止/动态结束”差异合并稳定后落地，避免同时修改 `PatientClarificationChat` 重叠行。我们的差异集中在选项呈现、选择切换辅助函数和对应测试；追问题内容、页面导航和后续分析不因此移出我方范围。
 
 ### 10.2 排他选项
 
@@ -628,8 +663,8 @@ GET 使用现有患者只读认证依赖；GET 与 POST 都额外要求 `princip
 
 - 多选值顺序按选项原始顺序稳定输出；
 - 文本题输入、语音转写、错误提示和发送状态保持原样；
-- `round`、`maxRounds`、最多追问限制和完成页跳转由合作者负责；
-- 即使合作者把动态轮数改造合入，本次也只消费其最终 prompt，不参与是否继续追问的决策。
+- `round`、`maxRounds`、最多追问限制以及模型何时输出结束状态由合作者负责；我方前端负责消费该状态并正确跳转结果页；
+- 我方只不改动“是否继续追问/何时结束”的决策；对方输出结束状态后，问题呈现、结果页跳转和分析仍由我方负责。
 
 ## 11. 安全与隐私
 
@@ -678,6 +713,14 @@ GET 使用现有患者只读认证依赖；GET 与 POST 都额外要求 `princip
 
 ### 13.1 后端测试
 
+导诊生产与统一解析：
+
+- Diagnosis 路由 Prompt 要求证据足够时只选一个允许的正式科室，证据不足时不输出默认科室；
+- agents 和 KG-only 路径对同一 taxonomy 输出相同 canonical code，路由相关 KG 只接受有效 `TriageDepartment`/`TRIAGE_TO` 绑定；
+- 患者投影、内部派单与预约共用同一 `ResolvedDepartment`，不再存在首个命中与子串优先级两套结果；
+- `needs_clinician_review=true` 时 resolver 可为内部定位保留规范结果，但患者投影与预约继续执行现有复核保护，不提前开放新号源；
+- 经评审的合成多主诉生产矩阵覆盖五个已配置科室、无目录 routine、emergency 和 unmapped，并有专门的“不得恒定小儿外科”回归测试；`ambiguous` 只由历史/异常多科输出 fixture 验证 resolver 兼容行为，不作为新 Diagnosis 的正常预期输出。
+
 数据库与预约：
 
 - V5→V6 迁移保留全部既有数据、外键、索引、WAL 和 0600 权限；
@@ -689,8 +732,9 @@ GET 使用现有患者只读认证依赖；GET 与 POST 都额外要求 `princip
 - 相同幂等意图返回同一预约；
 - 已预约病例提交不同医生或时间返回 `APPOINTMENT_ALREADY_CONFIRMED`；
 - 已有预约后分析结果变为急症、空科室或不可映射时，GET 仍恢复快照且不返回新号源；相同意图 POST 恢复既有预约，不同意图仍拒绝；
+- `needs_clinician_review=true` 且没有历史预约时保留现有复核保护，options GET/POST 均不开放新号源；已有预约时只恢复历史快照；
 - 已占时段返回 `APPOINTMENT_SLOT_UNAVAILABLE`；
-- 对没有已有预约且未完成分析、权威 `urgency=emergency`、`departmentCode=emergency` 或 `departmentCode=null/无法映射` 的病例直接请求 options GET，稳定返回 `APPOINTMENT_NOT_AVAILABLE`；
+- 对没有已有预约且未完成分析、`needs_clinician_review=true`、权威 `urgency=emergency`、`departmentCode=emergency` 或 `departmentCode=null/无法映射` 的病例直接请求 options GET，稳定返回 `APPOINTMENT_NOT_AVAILABLE`；
 - `urgency=emergency` 即使携带 routine `departmentCode` 也不能请求或创建普通预约；非急症但 `departmentCode=emergency` 同样被纵深防御拒绝；
 - ISO weekday 按 `1=周一`、`7=周日` 解释，覆盖上海时区周日到周一边界及 UTC/本地日期跨日换算；
 - 五个已配置正式科室分别只返回自己的四位医生，任意跨科 `doctorCode` 都拒绝；
@@ -750,9 +794,12 @@ GET 使用现有患者只读认证依赖；GET 与 POST 都额外要求 `princip
 - 无选项题的文本输入和语音能力保持不变；
 - 测试不对动态轮数做新的断言，避免进入合作者范围。
 
-### 13.3 科室消费合同矩阵
+### 13.3 导诊生产与科室消费矩阵
 
-这组测试只验证我方如何消费科室结果，不声称判断医学分科是否正确：
+导诊测试分两层，两层都由我方负责：
+
+1. **生产矩阵**：使用经评审的合成主诉和累积病史，验证 Diagnosis Agent/KG-only 路径经 resolver 后得到预期 `departmentCode`。用例至少覆盖五个已配置科室、一个已识别无目录科室、emergency 和 unmapped，并包含“两条明显不同主诉不能同时落入某个固定默认科室”的专项断言；
+2. **消费矩阵**：直接固定 canonical 结果，隔离验证患者投影、医生目录、预约和内部派单不会串科；其中 `ambiguous` 只作为历史/异常多科输出的兼容场景。
 
 | 固定病例结果 | 我方必须产生的行为 |
 |---|---|
@@ -767,46 +814,61 @@ GET 使用现有患者只读认证依赖；GET 与 POST 都额外要求 `princip
 | “急诊/急诊科”或权威 `urgency=emergency` | 强制 `departmentCode=emergency`；即使同时出现 routine code 也不进入歧义判断，不提供新普通预约 |
 | 同一分析命中两个不同 routine code | `departmentCode=null`，不按结果顺序猜测，不提供新预约 |
 | 内部派单使用 `general_medicine` fallback | 患者结果和预约响应均不得显示该内部 fallback 或其医生 |
+| `needs_clinician_review=true` 且没有已有预约 | 保留现有医生复核安全提示，不返回新医生号源，POST 不得新建预约 |
 | `urgency=emergency`，即使科室代码是 routine | GET 仅可恢复已有预约且 `doctors=[]`；没有已有预约时 GET 拒绝，POST 不得新建常规预约 |
 | 非急症但 `departmentCode=emergency` | 作为纵深防御，GET 仅可恢复已有预约且 `doctors=[]`；没有已有预约时 GET 拒绝，POST 不得新建常规预约 |
 | `departmentCode=null` 或分析无法映射，且没有已有预约 | 前端不展示预约模块，直接调用后端固定返回不可预约 |
 | `departmentCode=null` 或分析无法映射，但已有预约 | GET 返回 200、预约快照和空 `doctors`，外层科室从预约快照构造；只展示历史预约摘要，不允许新增或改约 |
 | POST 提交其他科室 `doctorCode` | 后端拒绝并且数据库没有预约或派单副作用 |
 
-合作者不需要为了这组测试提供真实模型输出；fixture 直接构造严格结果合同。最终联合验收再由合作者选取代表性主诉并确认期望医学科室，我方只核对相同 code 是否展示正确目录和预约行为。
+固定 fixture 只能证明消费逻辑，不能代替生产矩阵。代表性主诉集由我方维护，只使用合成病例并记录经业务医生评审的预期科室；这是普通验收数据，不新增 baseline 或发布 gate。
 
-### 13.4 端到端与人工验收
+### 13.4 Playwright 真实浏览器端到端验证
 
-至少覆盖：
+仓库已有 `app/web/playwright.config.ts`、隔离 FastAPI 启动器和 `npm run test:e2e`，会运行构建后的 Vite 页面与真实 Chromium。本次扩展现有套件，不用 jsdom 或纯 API 测试冒充浏览器验收，也不新建发布 gate。
 
-1. 患者登录 → 完成病例 → 查看分析 → 看到具体科室 → 选择医生与时间 → 确认 → 刷新后恢复；
-2. 医生登录 → 打开内部已分配病例 → 查看电子病历 → 开始接诊 → 自动保存 → 完成 → 修订；
-3. 患者预约医生 A、内部派单给医生 B 时，患者结果与预约页面只展示 A；
-4. 急症病例只显示既有紧急处理提示，不出现常规预约；
-5. 分别用五个已配置正式科室的固定结果走完目录展示与预约，确认二十位医生只出现在各自科室；
-6. 桌面与窄屏下病历表格、医生卡片和操作按钮可读可用；
-7. 使用患者、医生测试账号分别走查所有涉及页面，并检查浏览器控制台和网络错误；
-8. 在目标 KG、索引和模型环境完成一次双方联合多主诉验收，并按“医学分科归合作者、科室消费归我方”定位问题。
+自动化场景至少包含：
+
+1. 新增数据驱动的 `patient-department-routing` 场景：正式患者登录/注册 → 输入经评审的合成主诉 → 按 Critical 输出完成必要追问 → 提交 → 轮询分析 → 结果页；逐例断言网络响应 `departmentCode`、页面科室名、同科医生与预约/空状态。这组测试不得预先填入最终 code；
+2. 使用隔离测试后端的确定性分析 fixture 跑完五个 canonical code 的结果与预约纵切：每科只出现本组四位医生，其他十六位不可见；无目录科室为稳定空状态，emergency、null、ambiguous 和内部 `general_medicine` 都不产生普通号源；
+3. 正式患者预约全链：选择医生和时间 → 确认 → 刷新恢复 → 退出再登录恢复；预约 API 失败时分析摘要仍然存在；
+4. 两个独立 browser context 并发抢同一医生同一时段，只有一个成功；POST 超时后页面先 GET 恢复已落库预约，不重复创建；
+5. 患者预约公开医生 A、内部派单给账号医生 B 时，患者页面只显示 A；跨患者病例、跨科 `doctorCode`、过去时段和急症直接 POST 全部拒绝且无副作用；
+6. 医生电子病历在待接诊、接诊中、已完成三种状态保持相同章节顺序，完整断言患者信息、主诉、现病史、问诊记录、系统拟诊、建议项目和医生最终结论，并走完自动保存、完成和修订；
+7. 追问表示层验证旧 `expects=single` 也显示 checkbox、同时选两项、排他项互斥、空选择不可提交、答案按原选项顺序提交和文本输入保持可用；不断言追问轮数或模型何时结束；
+8. 已有预约后分析状态变为 emergency、`needs_clinician_review=true`、null 或 unmapped 时，浏览器仍恢复历史预约快照，但安全/复核提示占主导、`doctors=[]`，且不得新建、更换或改约；
+9. 新页面在患者 375/768/1440 宽度和医生 1024/1440 宽度下无水平溢出，主操作可见可点，表格与卡片可滚动访问；测试收集非预期 `pageerror`、console error 和失败网络请求。
+
+Playwright 的确定性 fixture 只能存在隔离启动器、临时数据库或测试 provider 中，不新增生产测试接口，不让生产路由导入 fixture，也不绕过正式账号认证、CSRF、病例归属和后端预约校验。
+
+### 13.5 人工浏览器验收
+
+- 使用已确认的两个效果稿逐项对照结构、信息层级、间距、文字截断和可读性，不做像素 baseline；
+- 使用患者和医生测试账号逐页走查新功能，并检查键盘操作、焦点、滚动、遮挡、浏览器控制台和网络错误；
+- 逐科查看二十位医生的姓名、职称、正式科室、擅长、匹配理由和时段，重点确认不串科、不用擅长标签冒充正式科室；
+- 在目标 KG、索引和模型环境中使用同一批经评审合成主诉，从真实患者输入走到最终科室与医生列表；任何分科、规范化、投影、串科或预约错误都归我方修正。
 
 ## 14. 实施顺序与预计文件
 
 书面规格批准后，再编写逐步实施计划。建议实施顺序：
 
-1. 先补科室消费合同矩阵、严格 DTO、结果投影、V6 迁移，以及五个正式科室、二十位医生的只读目录；
-2. 扩展医生详情并完成统一电子病历正文；
-3. 实现预约 repository/service/API 与患者结果页；
-4. 等合作者追问链路合并稳定后，做局部多选改造；
-5. 运行后端、前端和端到端测试，并按患者端/医生端逐页人工验收；
-6. 合作者的目标模型/KG 可用后做联合多主诉验收，但不把其医学分科算法纳入我方实现范围。
+1. 先统一 canonical department taxonomy/resolver，修正 Diagnosis 路由 Prompt、路由相关 KG-only 输出、患者投影与内部派单的解析漂移，并建立导诊生产/消费矩阵；
+2. 补严格 DTO、V6 迁移，以及五个正式科室、二十位医生的只读目录；
+3. 扩展医生详情并完成统一电子病历正文；
+4. 实现预约 repository/service/API 与患者结果页；
+5. 等对方“取消三轮上限/主动停止/动态结束”的重叠差异合并稳定后，做局部多选改造；
+6. 运行后端、前端与 Playwright 真实浏览器测试，并按患者端/医生端逐页人工验收；
+7. 在目标模型/KG/索引环境中跑完经评审的合成多主诉用例集，修正从医学路由到页面预约的任何全链错误。
 
 预计涉及但不在本设计阶段修改的区域：
 
 - 医生端：`app/web/src/features/doctor/DoctorShell.tsx`、`IntakeCanvas.tsx`、`ConsultationWorkspace.tsx`、`AssessmentPlan.tsx`、医生 API 类型与 `doctor.css`；
 - 患者端：结果页组件、患者 API client/contract、`PatientClarificationChat.tsx`；
-- 后端：医生详情 contract/assembler、患者结果投影、预约 catalog/repository/service/routes、数据库 schema 与迁移测试；
+- 后端：Diagnosis 路由 Prompt/runtime、路由相关 KG 适配、canonical department resolver、医生详情 contract/assembler、患者结果投影、预约 catalog/repository/service/routes、数据库 schema 与迁移测试；
+- 浏览器测试：`app/web/e2e` 现有 Playwright 配置、隔离启动器、正式患者 fixture、导诊/预约/电子病历场景；
 - 新的展示组件宜按职责拆分为统一病历组件、临床结果映射器和预约医生卡片，避免继续扩大现有页面文件。
 
-实施不得顺手重构无关模块，也不得改动 `.worktrees/full-book-extraction` 或合作者正在更新的知识图谱工作区。
+实施不得顺手重构无关模块，也不得改动 `.worktrees/full-book-extraction` 或对方正在并行处理的无关文档/图谱工作区。但当前应用的路由 taxonomy、Diagnosis Prompt、KG 适配和索引接入属于我方范围；若与并行更改发生重叠，先保留双方修改并做非破坏性合并。
 
 ## 15. 验收标准
 
@@ -815,13 +877,14 @@ GET 使用现有患者只读认证依赖；GET 与 POST 都额外要求 `princip
 - 医生工作台外围视觉和操作保持现状，病例正文符合已确认的第一版电子病历设计；
 - 病历包含姓名、年龄、性别、主诉、现病史、问诊记录、系统拟诊和建议诊疗项目；
 - 三种病例状态结构一致，系统拟诊和医生最终结论清晰分离；
-- 患者结果明确给出具体科室，并在非急症、可映射、已配置目录且有剩余号源时展示当天可预约医生；没有剩余号源时显示稳定空状态；
+- 患者结果明确给出具体科室，并在 `needs_clinician_review=false`、非急症、可映射、已配置目录且有剩余号源时展示当天可预约医生；没有剩余号源时显示稳定空状态，需医生复核时继续保留现有复核保护且不开放新号源；
 - `pediatric_surgery`、`pediatrics`、`child_health`、`neonatology` 与 `gynecology` 分别只展示自己的四位医生；已识别但未配置的科室显示空状态，任何情况都不跨科回退；
 - 患者可以完成一次持久化预约，刷新后仍能恢复；
 - 预约医生与内部派单医生完全隔离，患者结果与预约页面不展示内部医生；
 - 所有有选项追问均允许多选，动态选项数量、自由文本和语音不受影响；
 - 未修改动态追问轮数、主动停止和模型结束判断；
-- 固定科室合同矩阵全部通过；目标环境联合验收中，分科错误交由合作者、科室消费或串科错误由我方修复；
+- 固定科室消费矩阵和经评审多主诉生产矩阵全部通过；从 Diagnosis/KG 路由、canonical resolver、结果投影到目录/预约的错误都由我方修复；
+- `npm run test:e2e` 使用真实 Chromium 通过导诊、预约、电子病历、多选、权限、并发和响应式场景，且人工浏览器走查对照两个已确认效果稿；
 - UI 不出现 Demo/模拟号源说明，但保留既有医疗安全提示；
 - 权限、CSRF、隐私隔离、事务、唯一约束、迁移回滚和现有安全措施测试通过；
 - 不引入未经具体失败场景证明必要的 hash、contract freeze、baseline 或 gate。
