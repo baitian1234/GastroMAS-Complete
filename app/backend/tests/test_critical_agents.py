@@ -22,6 +22,11 @@ from gastromas_api.agent.critical_stub import (
     RulesCriticalAgent,
 )
 from gastromas_api.agent.provider import JsonLlmClient, ProviderError
+from gastromas_api.agent.prompts import (
+    CRITICAL_PROMPT,
+    CRITIC_PROMPT,
+    SECURITY_PREAMBLE,
+)
 from gastromas_api.agent.runtime import StrictAgentModel
 from gastromas_api.config import Settings
 from gastromas_api.patient_intake import PatientMedicalRecord
@@ -96,6 +101,16 @@ def test_rules_factory_consumes_minimum_complaint_length() -> None:
     }
 
 
+def test_critical_prompt_is_the_reviewed_pediatric_sufficiency_prompt() -> None:
+    assert CRITICAL_PROMPT.startswith(SECURITY_PREAMBLE)
+    assert "小儿消化科 Critical Agent" in CRITICAL_PROMPT
+    assert "每轮最多提出 2 个补问" in CRITICAL_PROMPT
+    assert "你不负责识别或处理急诊危险信号" in CRITICAL_PROMPT
+    assert "不输出诊断名称" in CRITICAL_PROMPT
+    assert "present_illness" in CRITICAL_PROMPT
+    assert "审查病例推理链" in CRITIC_PROMPT
+
+
 class CapturingTypedProvider:
     def __init__(self, result: object) -> None:
         self.result = result
@@ -105,6 +120,75 @@ class CapturingTypedProvider:
         self.calls.append(kwargs)
         response_model = kwargs["response_model"]
         return response_model.model_validate(self.result)  # type: ignore[union-attr]
+
+
+class OwnedTypedProvider(CapturingTypedProvider):
+    provider_name = "deepseek"
+    model = "deepseek-v4-flash"
+    api_version = "chat-completions-v1"
+
+    def __init__(self, **_kwargs: object) -> None:
+        super().__init__(
+            {
+                "sufficient": True,
+                "missing_dimensions": [],
+                "follow_up_prompts": [],
+                "confidence": 0.9,
+            }
+        )
+        self.close_count = 0
+
+    def complete(self, *_args: object, **_kwargs: object) -> object:
+        raise AssertionError("diagnosis-stage complete must not be called")
+
+    def close(self) -> None:
+        self.close_count += 1
+
+
+def _llm_critical_settings() -> Settings:
+    return Settings(
+        agent_mode="kg_only",
+        critical_agent_mode="llm",
+        external_llm_enabled=True,
+        llm_api_key=SecretStr("test-key"),
+    )
+
+
+def test_llm_critical_builds_without_runtime_provider() -> None:
+    provider = OwnedTypedProvider()
+
+    agent = build_critical_agent(
+        _llm_critical_settings(),
+        provider=provider,
+    )
+
+    assert isinstance(agent, LlmCriticalAgent)
+    assert agent.agent_version == LLM_AGENT_VERSION
+    agent.close()
+    agent.close()
+    assert provider.close_count == 0
+
+
+def test_llm_critical_closes_factory_owned_provider_once() -> None:
+    created: list[OwnedTypedProvider] = []
+
+    def provider_factory(**kwargs: object) -> OwnedTypedProvider:
+        assert kwargs["model"] == "deepseek-v4-flash"
+        provider = OwnedTypedProvider()
+        created.append(provider)
+        return provider
+
+    agent = build_critical_agent(
+        _llm_critical_settings(),
+        provider_factory=provider_factory,
+    )
+    assert isinstance(agent, LlmCriticalAgent)
+
+    agent.close()
+    agent.close()
+
+    assert len(created) == 1
+    assert created[0].close_count == 1
 
 
 def test_llm_agent_uses_redacted_typed_payload_and_trusted_metadata() -> None:
@@ -123,7 +207,7 @@ def test_llm_agent_uses_redacted_typed_payload_and_trusted_metadata() -> None:
     assert verdict.case_id == case.case_id
     assert verdict.agent_version == LLM_AGENT_VERSION
     assert verdict.sufficient is True
-    assert provider.calls[0]["timeout_seconds"] == 8.0
+    assert provider.calls[0]["timeout_seconds"] == 60.0
     payload = provider.calls[0]["payload"]
     assert "李雷" not in repr(payload)
     assert "测试患者" not in repr(payload)
@@ -154,6 +238,89 @@ def test_llm_agent_rejects_mismatched_missing_and_prompt_dimensions() -> None:
         LlmCriticalAgent(provider).assess(critical_case("腹痛"))  # type: ignore[arg-type]
 
     assert invalid.value.code == "CRITICAL_AGENT_RESPONSE_INVALID"
+
+
+@pytest.mark.parametrize(
+    ("expects", "options"),
+    [
+        ("free_text", ["上腹"]),
+        ("single", []),
+        ("multi", []),
+        ("single", ["上腹", "上腹"]),
+    ],
+)
+def test_follow_up_prompt_rejects_inconsistent_options(
+    expects: str,
+    options: list[str],
+) -> None:
+    with pytest.raises(ValidationError):
+        FollowUpPrompt(
+            id="clarify_location",
+            dimension="location",
+            prompt_text="请问主要是哪里不舒服？",
+            expects=expects,  # type: ignore[arg-type]
+            options=options,
+        )
+
+
+def test_llm_agent_keeps_first_three_followups_and_matching_dimensions() -> None:
+    provider = CapturingTypedProvider(
+        {
+            "sufficient": False,
+            "missing_dimensions": [
+                {"dimension": "location", "reason": "缺部位"},
+                {"dimension": "duration", "reason": "缺时长"},
+                {"dimension": "quality", "reason": "缺性质"},
+                {"dimension": "associated", "reason": "缺伴随症状"},
+            ],
+            "follow_up_prompts": [
+                {
+                    "id": "clarify_location",
+                    "dimension": "location",
+                    "prompt_text": "请问主要是哪里不舒服？",
+                    "expects": "free_text",
+                    "options": [],
+                },
+                {
+                    "id": "clarify_duration",
+                    "dimension": "duration",
+                    "prompt_text": "这种不舒服持续多久了？",
+                    "expects": "free_text",
+                    "options": [],
+                },
+                {
+                    "id": "clarify_quality",
+                    "dimension": "quality",
+                    "prompt_text": "这种不舒服是什么样的感觉？",
+                    "expects": "free_text",
+                    "options": [],
+                },
+                {
+                    "id": "clarify_associated",
+                    "dimension": "associated",
+                    "prompt_text": "还有哪些同时出现的不舒服？",
+                    "expects": "free_text",
+                    "options": [],
+                },
+            ],
+            "confidence": 0.72,
+        }
+    )
+
+    verdict = LlmCriticalAgent(provider).assess(
+        critical_case("孩子肚子疼")
+    )
+
+    assert [item.id for item in verdict.follow_up_prompts] == [
+        "clarify_location",
+        "clarify_duration",
+        "clarify_quality",
+    ]
+    assert [item.dimension for item in verdict.missing_dimensions] == [
+        "location",
+        "duration",
+        "quality",
+    ]
 
 
 def test_llm_agent_maps_provider_unavailable_without_exposing_payload() -> None:
@@ -267,3 +434,25 @@ def test_llm_factory_passes_critical_specific_timeout() -> None:
     assert isinstance(agent, LlmCriticalAgent)
     agent.assess(critical_case("上腹钝痛三天"))
     assert provider.calls[0]["timeout_seconds"] == 3.5
+
+
+def test_llm_factory_passes_sixty_second_critical_deadline() -> None:
+    provider = CapturingTypedProvider(
+        {
+            "sufficient": True,
+            "missing_dimensions": [],
+            "follow_up_prompts": [],
+            "confidence": 0.8,
+        }
+    )
+    agent = build_critical_agent(
+        Settings(
+            critical_agent_mode="llm",
+            critical_agent_timeout_seconds=60.0,
+        ),
+        provider=provider,
+    )
+
+    assert isinstance(agent, LlmCriticalAgent)
+    agent.assess(critical_case("上腹钝痛三天"))
+    assert provider.calls[0]["timeout_seconds"] == 60.0

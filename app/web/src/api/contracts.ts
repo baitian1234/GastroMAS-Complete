@@ -461,6 +461,7 @@ const CRITICAL_ASSESSMENT_MODES = new Set<ApiCriticalAssessmentMode>([
 const FOLLOW_UP_EXPECTS = new Set<ApiFollowUpPrompt['expects']>([
   'free_text', 'single', 'multi',
 ])
+const MAX_CRITICAL_FOLLOW_UP_PROMPTS = 3
 
 export function isApiMissingDimension(value: unknown): value is ApiMissingDimension {
   return isRecord(value) && hasOnlyKeys(value, ['dimension', 'reason']) &&
@@ -485,7 +486,9 @@ export function isApiCriticalAssessment(value: unknown): value is ApiCriticalAss
   ]) && isUuid(value.caseId) && isSetMember(value.mode, CRITICAL_ASSESSMENT_MODES) &&
     typeof value.sufficient === 'boolean' &&
     isArrayOf(value.missingDimensions, isApiMissingDimension) &&
+    value.missingDimensions.length <= MAX_CRITICAL_FOLLOW_UP_PROMPTS &&
     isArrayOf(value.followUpPrompts, isApiFollowUpPrompt) &&
+    value.followUpPrompts.length <= MAX_CRITICAL_FOLLOW_UP_PROMPTS &&
     (value.sufficient ? value.followUpPrompts.length === 0 : value.followUpPrompts.length > 0) &&
     typeof value.confidence === 'number' && Number.isFinite(value.confidence) &&
     Number(value.confidence) >= 0 && Number(value.confidence) <= 1 &&
@@ -503,7 +506,9 @@ export function isApiClarificationExchange(value: unknown): value is ApiClarific
   ]) && isUuid(value.id) && isUuid(value.caseId) &&
     Number.isSafeInteger(value.round) && Number(value.round) >= 1 &&
     isArrayOf(value.prompts, isApiFollowUpPrompt) &&
+    value.prompts.length <= MAX_CRITICAL_FOLLOW_UP_PROMPTS &&
     isArrayOf(value.answers, isApiClarificationAnswer) &&
+    value.answers.length <= MAX_CRITICAL_FOLLOW_UP_PROMPTS &&
     isString(value.appendedPresentIllness) && value.appendedPresentIllness.length <= 8_000 &&
     isString(value.createdAt)
 }

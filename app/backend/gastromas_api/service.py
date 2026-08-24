@@ -22,6 +22,7 @@ from .agent.critical_contract import (
     CriticalAgentCase,
     CriticalAssessment,
     FollowUpPrompt,
+    MAX_FOLLOW_UP_PROMPTS,
     MissingDimension,
     SufficiencyVerdict,
 )
@@ -776,22 +777,20 @@ class CaseService:
                 raise CriticalAgentError("CRITICAL_AGENT_RESPONSE_INVALID")
             notice: str | None = None
             sufficient = verdict.sufficient
+            missing_dimensions = verdict.missing_dimensions
             prompts = verdict.follow_up_prompts
             if (
-                max_rounds > 0
-                and round_number >= max_rounds
+                round_number >= max_rounds
                 and not sufficient
             ):
-                # Decision E: 超限不强制阻断，仅提示 — unlock submission.
+                # The final valid insufficient verdict releases the patient
+                # silently; provider/contract failures never reach this branch.
                 sufficient = True
+                missing_dimensions = []
                 prompts = []
-                notice = (
-                    "已达到补充问诊轮数上限，可继续提交；"
-                    "建议尽量描述详细以提升诊断准确性。"
-                )
             assessment = CriticalAssessment(
                 case_id=case_id, mode=mode, sufficient=sufficient,
-                missing_dimensions=verdict.missing_dimensions,
+                missing_dimensions=missing_dimensions,
                 follow_up_prompts=prompts, confidence=verdict.confidence,
                 agent_version=agent.agent_version,
                 assessed_at=assessed_at,
@@ -1971,7 +1970,7 @@ class CaseService:
             raw = items
         else:
             raw = list(answers)
-        if not raw or len(raw) > 12:
+        if not 1 <= len(raw) <= MAX_FOLLOW_UP_PROMPTS:
             _fail("VALIDATION_ERROR")
         normalized: list[ClarificationAnswer] = []
         seen: set[str] = set()

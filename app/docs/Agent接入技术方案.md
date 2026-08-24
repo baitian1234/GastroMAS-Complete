@@ -202,7 +202,7 @@ class CriticalAgentError(ProblemException):
 `runtime_factory` 按配置装配统一的 `CriticalAgent` Protocol：
 
 - `rules`：确定性工程启发式，覆盖核心部位、性质、持续时间以及可配置的补问维度；不调用外部模型。该模式用于工程运行与回归，**未经临床验证**。
-- `llm`：复用 `JsonLlmClient`、`CRITICAL_PROMPT` 与 `SECURITY_PREAMBLE`，只接受符合 schema 的 JSON。必须显式启用外部模型并配置 Provider；不可用或响应非法时分别返回稳定错误，不能回退到 rules/stub。
+- `llm`：独立构造 DeepSeek `JsonLlmClient`、使用 `CRITICAL_PROMPT` 与 `SECURITY_PREAMBLE`，只接受符合 schema 的 JSON。它不依赖 KG-only runtime 的 Provider，失败时不能回退到 rules/stub。
 - `stub`：关键词桩，只用于测试和联调，不是医学判断。
 - `disabled`：不调用 Agent，框架返回允许提交的裁决并附带“未启用充分性核查”提示。
 
@@ -329,8 +329,8 @@ questionnaire_required: bool = False                # 本期新流程不要求�
 - `stub`：无需 LLM/密钥，只用于联调和测试。
 - `rules`：无需 LLM/密钥的工程启发式模式，未经临床验证。
 - `disabled`：不调用 Critical Agent，服务端合成 `sufficient=true` 且带风险提示的 assessment，submit 可用（决策点 C）。
-- `llm`：复用 `JsonLlmClient` + `CRITICAL_PROMPT` + `SECURITY_PREAMBLE`；必须显式启用外部模型并配置 Provider，不静默降级。
-- `critical_agent_max_clarification_rounds`：单位是"轮"（一轮 = 一次 assess + 一批 follow_up_prompts），**不是单题计数**——一轮可同时问"持续多久/具体哪里/既往病史"等多条。默认 5 轮，`0` 表示不限；用户对硬上限持保留意见，故默认值可调且可关（决策点 E）。
+- `llm`：独立使用 DeepSeek `JsonLlmClient` + `CRITICAL_PROMPT` + `SECURITY_PREAMBLE`，不静默降级。
+- `critical_agent_max_clarification_rounds`：单位是"轮"，可配置 1–3，默认 3；不支持无限轮。第 3 轮后仍不充分时无额外提示进入病历确认页。
 - `questionnaire_required=False`：新流程以 EMR（主诉+现病史）为诊断输入，`submit` 不再要求 `CORE_QUESTIONS`；`_build_case_text` 改为基于 EMR 构造（决策点 G）。保留开关以便需要时恢复问卷门禁。
 
 ---
@@ -414,8 +414,8 @@ savePatientIntake → 不再直接跳 record
 患者语音/文字作答 → saveClarification → 再次 assessCriticalCase
   ├ sufficient → 跳转 record（不自动 submit，交患者确认）
   └ 仍不充分 → 渲染新一轮 follow_up_prompts（既往回答已并入现病史）
-轮次上限 = config.critical_agent_max_clarification_rounds（默认 5，0=不限）；
-  超限时提示"建议直接就诊/可继续但需人工复核"，但不强制阻断（用户对该上限持保留意见）
+轮次上限 = config.critical_agent_max_clarification_rounds（默认 3，范围 1–3）；
+  第 3 轮后仍不充分时无额外提示进入病历确认页
 ```
 
 ### 5.4 状态机（`domain/triage/stateMachine.ts`）
@@ -519,7 +519,7 @@ sequenceDiagram
 | **B** | 补问回答的存储 | ✅ **已确认：与病历一体化**——补问信息直接并入 EMR 的 `presentIllness`（现病史），与 `chiefComplaint`（主诉）同属一份病历；Critical 与 Diagnosis 都读整份 EMR，无单独合并步骤 | （已否决）单独存 transcript 再合并 / 直接塞进 `chief_complaint` |
 | **C** | Critical Agent `disabled` 时前端行为 | ✅ **已确认：直接进入诊断，但给出必要提示**（如"未启用信息充分性核查，当前信息可能不足以支撑准确诊断，建议尽量描述详细"），submit 可用 | （已否决）强制阻断 |
 | **D** | "充分"之后的去向 | ✅ **已确认：回病历预览页，由患者手动提交**。充分时才解锁 submit；不充分时 submit 禁用并引导去补问。提交始终由患者主动触发（便于继续补充） | （已否决）充分即自动 submit |
-| **E** | 补问循环上限 | ✅ **已确认：设默认值但可关闭**。默认 5 轮（一轮可含多条 follow_up_prompts，非单题计数），`critical_agent_max_clarification_rounds=0` 不限；用户对硬上限持保留意见，默认值可调 | （已否决）固定 3 轮 |
+| **E** | 补问循环上限 | ✅ **已确认：最多 3 轮**。一轮可含 1–3 条最终发布的 follow_up_prompts；第 3 轮后仍不充分时无提示进入病历确认页 | （已否决）无限轮或超限提示 |
 | **F** | `ApiPatientMedicalRecord` 扩展字段 | ✅ **已确认：新增可选 `presentIllness`（现病史）**，与 `chiefComplaint` 同属一份病历，向后兼容 | （已否决）单独接口查 / 不扩展 |
 | **G** | 现有结构化问卷（duration/red_flags/medication） | ✅ **已确认：本期不用，前端已屏蔽**。新流程 submit 以 EMR（主诉+现病史）为输入，不要求 `CORE_QUESTIONS`；`_build_case_text` 改为基于 EMR 构造。Critical 补问承担补充信息职责 | （已否决）保留问卷为诊断前步骤 |
 

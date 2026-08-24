@@ -7,16 +7,34 @@ validated from its in-memory bytes and the Faster Whisper adapter passes a
 
 from __future__ import annotations
 
+import base64
 import hashlib
+import json
 import math
 import re
+import time
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from io import BytesIO
 from threading import Lock
 from typing import Literal, Protocol, TypeAlias, runtime_checkable
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
+import httpx
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    SecretStr,
+    ValidationError,
+    field_validator,
+)
+
+from .config import (
+    DEFAULT_DASHSCOPE_BASE_URL,
+    DEFAULT_DASHSCOPE_HOST,
+    DEFAULT_DASHSCOPE_MODEL,
+    validate_llm_endpoint,
+)
 
 
 SPEECH_PROVIDER_DISABLED = "SPEECH_PROVIDER_DISABLED"
@@ -82,6 +100,9 @@ _MIME_FORMATS: dict[str, AudioFormat] = {
     "audio/x-wav": "wav",
 }
 _LANGUAGE_PATTERN = re.compile(r"[A-Za-z]{2,8}(?:-[A-Za-z0-9]{2,8})*")
+_DASHSCOPE_MODEL_PATTERN = re.compile(
+    r"qwen3-asr-flash(?:-[0-9]{4}-[0-9]{2}-[0-9]{2})?"
+)
 
 
 class SpeechToTextError(RuntimeError):
@@ -217,6 +238,265 @@ class DisabledSpeechToTextProvider:
     ) -> TranscriptionResult:
         del audio, mime_type, language, duration_seconds
         raise SpeechToTextError(SPEECH_PROVIDER_DISABLED)
+
+
+class DashScopeQwenSpeechProvider:
+    """Bounded Beijing DashScope adapter for one completed audio upload."""
+
+    provider_name = "dashscope-qwen"
+
+    def __init__(
+        self,
+        *,
+        api_key: SecretStr,
+        base_url: str = DEFAULT_DASHSCOPE_BASE_URL,
+        allowed_hosts: tuple[str, ...] = (DEFAULT_DASHSCOPE_HOST,),
+        model: str = DEFAULT_DASHSCOPE_MODEL,
+        medical_context: str = DEFAULT_MEDICAL_SPEECH_CONTEXT,
+        enable_itn: bool = False,
+        timeout_seconds: float = 30.0,
+        max_attempts: int = 2,
+        max_response_bytes: int = 1_048_576,
+        max_audio_bytes: int = DEFAULT_MAX_AUDIO_BYTES,
+        max_duration_seconds: float = DEFAULT_MAX_DURATION_SECONDS,
+        max_transcript_chars: int = DEFAULT_MAX_TRANSCRIPT_CHARS,
+        transport: httpx.BaseTransport | None = None,
+        sleeper: Callable[[float], None] = time.sleep,
+    ) -> None:
+        configured = (
+            isinstance(api_key, SecretStr)
+            and bool(api_key.get_secret_value())
+            and type(model) is str
+            and _DASHSCOPE_MODEL_PATTERN.fullmatch(model) is not None
+            and type(medical_context) is str
+            and bool(medical_context.strip())
+            and len(medical_context) <= 4_000
+            and "\x00" not in medical_context
+            and type(enable_itn) is bool
+            and _valid_positive_real(timeout_seconds)
+            and float(timeout_seconds) <= 120.0
+            and type(max_attempts) is int
+            and 1 <= max_attempts <= 3
+            and type(max_response_bytes) is int
+            and 64 <= max_response_bytes <= 4_194_304
+            and type(max_audio_bytes) is int
+            and max_audio_bytes >= 1
+            and _valid_positive_real(max_duration_seconds)
+            and type(max_transcript_chars) is int
+            and 1 <= max_transcript_chars <= DEFAULT_MAX_TRANSCRIPT_CHARS
+            and callable(sleeper)
+        )
+        if not configured:
+            raise SpeechToTextError(SPEECH_PROVIDER_NOT_CONFIGURED)
+        try:
+            normalized_url, safe_host = validate_llm_endpoint(
+                base_url,
+                allowed_hosts,
+            )
+        except (TypeError, ValueError):
+            raise SpeechToTextError(SPEECH_PROVIDER_NOT_CONFIGURED) from None
+
+        self._api_key = api_key
+        self._endpoint_url = f"{normalized_url}/chat/completions"
+        self._safe_host = safe_host
+        self.model = model
+        self.medical_context = medical_context.strip()
+        self.enable_itn = enable_itn
+        self.timeout_seconds = float(timeout_seconds)
+        self.max_attempts = max_attempts
+        self.max_response_bytes = max_response_bytes
+        self.max_audio_bytes = max_audio_bytes
+        self.max_duration_seconds = float(max_duration_seconds)
+        self.max_transcript_chars = max_transcript_chars
+        self._transport = transport
+        self._sleeper = sleeper
+
+    def __repr__(self) -> str:
+        return (
+            "DashScopeQwenSpeechProvider("
+            f"host={self._safe_host!r}, model={self.model!r}, "
+            f"max_attempts={self.max_attempts!r})"
+        )
+
+    def transcribe(
+        self,
+        audio: bytes,
+        *,
+        mime_type: str,
+        language: str = "zh",
+        duration_seconds: float | None = None,
+    ) -> TranscriptionResult:
+        validate_audio_upload(audio, mime_type, max_bytes=self.max_audio_bytes)
+        supplied_duration = validate_audio_duration(
+            duration_seconds,
+            max_duration_seconds=self.max_duration_seconds,
+        )
+        requested_language = _normalize_requested_language(language)
+        media_type = mime_type.partition(";")[0].strip().lower()
+        audio_uri = (
+            f"data:{media_type};base64,"
+            f"{base64.b64encode(audio).decode('ascii')}"
+        )
+        request_payload: dict[str, object] = {
+            "model": self.model,
+            "messages": [
+                {"role": "system", "content": self.medical_context},
+                {
+                    "role": "user",
+                    "content": [
+                        {
+                            "type": "input_audio",
+                            "input_audio": {"data": audio_uri},
+                        }
+                    ],
+                },
+            ],
+            "stream": False,
+            "asr_options": {
+                "language": requested_language,
+                "enable_itn": self.enable_itn,
+            },
+        }
+        headers = {
+            "Authorization": f"Bearer {self._api_key.get_secret_value()}",
+            "Content-Type": "application/json",
+        }
+        last_code = SPEECH_TRANSCRIPTION_FAILED
+        client_failed = False
+        try:
+            client = httpx.Client(
+                timeout=httpx.Timeout(self.timeout_seconds),
+                transport=self._transport,
+                trust_env=False,
+                follow_redirects=False,
+            )
+        except Exception:
+            client_failed = True
+            client = None
+        if client_failed or client is None:
+            raise SpeechToTextError(SPEECH_PROVIDER_NOT_CONFIGURED)
+
+        try:
+            with client:
+                for attempt in range(self.max_attempts):
+                    retryable = False
+                    retry_after: str | None = None
+                    try:
+                        response = client.post(
+                            self._endpoint_url,
+                            json=request_payload,
+                            headers=headers,
+                        )
+                        status = response.status_code
+                        if status in {401, 403}:
+                            raise SpeechToTextError(
+                                SPEECH_PROVIDER_NOT_CONFIGURED
+                            )
+                        if status == 429:
+                            last_code = SPEECH_PROVIDER_BUSY
+                            retryable = True
+                            retry_after = response.headers.get("Retry-After")
+                        elif 500 <= status <= 599:
+                            last_code = SPEECH_TRANSCRIPTION_FAILED
+                            retryable = True
+                        elif status < 200 or status >= 300:
+                            raise SpeechToTextError(SPEECH_REQUEST_INVALID)
+                        else:
+                            try:
+                                result = self._parse_response(
+                                    response,
+                                    fallback_language=requested_language,
+                                    duration_seconds=(
+                                        supplied_duration
+                                        if supplied_duration is not None
+                                        else 0.0
+                                    ),
+                                )
+                            except SpeechToTextError as error:
+                                if error.code in {
+                                    SPEECH_NO_SPEECH,
+                                    SPEECH_TRANSCRIPT_TOO_LONG,
+                                }:
+                                    raise
+                                last_code = error.code
+                                retryable = True
+                            else:
+                                return result
+                    except SpeechToTextError:
+                        raise
+                    except (httpx.TimeoutException, httpx.TransportError):
+                        last_code = SPEECH_TRANSCRIPTION_FAILED
+                        retryable = True
+                    except Exception:
+                        raise SpeechToTextError(
+                            SPEECH_TRANSCRIPTION_FAILED
+                        ) from None
+
+                    if not retryable or attempt >= self.max_attempts - 1:
+                        break
+                    delay = self._retry_delay(attempt, retry_after)
+                    try:
+                        self._sleeper(delay)
+                    except Exception:
+                        break
+        finally:
+            request_payload = {}
+            headers = {}
+            audio_uri = ""
+        raise SpeechToTextError(last_code)
+
+    def _parse_response(
+        self,
+        response: httpx.Response,
+        *,
+        fallback_language: str,
+        duration_seconds: float,
+    ) -> TranscriptionResult:
+        content = response.content
+        if not content or len(content) > self.max_response_bytes:
+            raise SpeechToTextError(SPEECH_TRANSCRIPTION_FAILED)
+        try:
+            wire = json.loads(content.decode("utf-8"))
+            choices = wire["choices"]
+            choice = choices[0]
+            if choice.get("finish_reason", "stop") != "stop":
+                raise ValueError("incomplete response")
+            message = choice["message"]
+            text = message["content"]
+        except (KeyError, IndexError, TypeError, ValueError, UnicodeError):
+            raise SpeechToTextError(SPEECH_TRANSCRIPTION_FAILED) from None
+        if type(text) is not str or "\x00" in text:
+            raise SpeechToTextError(SPEECH_TRANSCRIPTION_FAILED)
+        text = text.strip()
+        if not text:
+            raise SpeechToTextError(SPEECH_NO_SPEECH)
+        if len(text) > self.max_transcript_chars:
+            raise SpeechToTextError(SPEECH_TRANSCRIPT_TOO_LONG)
+        language = _dashscope_response_language(
+            message,
+            fallback=fallback_language,
+        )
+        try:
+            return TranscriptionResult(
+                text=text,
+                language=language,
+                duration_seconds=float(duration_seconds),
+                provider=self.provider_name,
+                model=self.model,
+            )
+        except ValidationError:
+            raise SpeechToTextError(SPEECH_TRANSCRIPTION_FAILED) from None
+
+    @staticmethod
+    def _retry_delay(attempt: int, retry_after: str | None) -> float:
+        if retry_after is not None:
+            try:
+                parsed = float(retry_after.strip())
+                if math.isfinite(parsed):
+                    return min(max(0.0, parsed), 2.0)
+            except ValueError:
+                pass
+        return min(0.25 * (2**attempt), 2.0)
 
 
 ModelFactory: TypeAlias = Callable[..., object]
@@ -728,6 +1008,34 @@ def _qwen_result_language(result: object, *, fallback: str) -> str:
     return stripped
 
 
+def _dashscope_response_language(message: object, *, fallback: str) -> str:
+    if not isinstance(message, dict):
+        return fallback
+    annotations = message.get("annotations")
+    if not isinstance(annotations, list):
+        return fallback
+    for annotation in annotations:
+        if not isinstance(annotation, dict):
+            continue
+        value = annotation.get("language")
+        if not isinstance(value, str):
+            continue
+        normalized = {
+            "chinese": "zh",
+            "mandarin": "zh",
+            "cantonese": "yue",
+            "english": "en",
+            "japanese": "ja",
+            "korean": "ko",
+        }.get(value.strip().lower())
+        if normalized is not None:
+            return normalized
+        stripped = value.strip()
+        if len(stripped) <= 32 and _LANGUAGE_PATTERN.fullmatch(stripped):
+            return stripped
+    return fallback
+
+
 @dataclass(frozen=True, slots=True)
 class FakeTranscriptionCall:
     """Non-PHI call metadata captured by the deterministic fake provider."""
@@ -900,6 +1208,7 @@ __all__ = [
     "DEFAULT_MEDICAL_SPEECH_CONTEXT",
     "DEFAULT_QWEN3_ASR_MODEL",
     "DEFAULT_QWEN3_ASR_REVISION",
+    "DashScopeQwenSpeechProvider",
     "DisabledSpeechToTextProvider",
     "FakeSpeechToTextProvider",
     "FakeTranscriptionCall",

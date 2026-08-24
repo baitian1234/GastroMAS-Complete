@@ -31,12 +31,12 @@
 | Qwen3-ASR 本地语音转写 | 已实现并实机运行 | 仍需真实口音语料评测 |
 | 电子病历格式化与存储 | 已实现 | 字段较简化 |
 | Critical Agent 框架、接口、补问状态机 | 已实现 | 工程框架完成 |
-| Critical Agent 当前判断逻辑 | `rules` 临时规则 | 否，未经临床验证 |
-| Diagnosis Agent 四阶段编排 | 已实现 | 工程链路完成 |
-| OpenRouter DeepSeek 调用 | 已真实接入 | 仍需临床质量与合规验证 |
+| Critical Agent 当前判断逻辑 | 独立 DeepSeek + 小儿消化 Prompt | 仍需临床质量与合规验证 |
+| Diagnosis Agent KG-only 编排 | 已实现 | 工程链路完成 |
+| DeepSeek 前置 Critical 调用 | 已接入 | 真实运行需密钥与数据外发授权 |
 | KG、索引加载与检索程序 | 已实现 | 工程能力完成 |
 | KG、索引中的医学内容 | `synthetic-ui-demo-v1` | 否，仅为合成联调数据 |
-| Critic 审查阶段 | 已调用真实模型 | 尚未自动回滚或重写 |
+| 诊断后 Critic 审查阶段 | KG-only 保守输出 | 本次不改 |
 | 患者/医生差异化结果展示 | 已实现 | 患者端故意隐藏内部推理 |
 
 因此，下一位开发者不需要重做整条通道。最主要的后续任务是替换或完善 Critical Agent 的业务实现，并逐步替换合成 KG、索引与演示级安全规则。
@@ -342,17 +342,18 @@ aggravating / associated / context / other
 
 | 模式 | 作用 | 当前是否使用 |
 |---|---|---|
-| `rules` | 确定性关键词与模板规则 | 是 |
-| `llm` | 共享 OpenAI-compatible Provider，严格 JSON 输出 | 已实现接缝，未启用 |
+| `rules` | 确定性关键词与模板规则 | 保留供工程回归 |
+| `llm` | 独立 DeepSeek Provider，严格 JSON 输出 | 当前目标模式 |
 | `stub` | 最小固定逻辑，仅用于接线验证 | 否 |
 | `disabled` | 跳过充分性判断并给出提示 | 否 |
 
 当前配置是：
 
 ```bash
-export GASTROMAS_CRITICAL_AGENT_MODE=rules
+export GASTROMAS_CRITICAL_AGENT_MODE=llm
 export GASTROMAS_CRITICAL_AGENT_MIN_COMPLAINT_CHARS=8
-export GASTROMAS_CRITICAL_AGENT_MAX_CLARIFICATION_ROUNDS=5
+export GASTROMAS_CRITICAL_AGENT_MAX_CLARIFICATION_ROUNDS=3
+export GASTROMAS_CRITICAL_AGENT_TIMEOUT_SECONDS=60
 ```
 
 模式不会静默降级。`llm` 模式失败时会返回稳定错误，不会偷偷改用规则得出不同结论。
@@ -447,7 +448,7 @@ PUT /api/v1/patient/cases/{caseId}/clarification
 - 规则不理解复杂否定、同义表达、错别字和回答矛盾。
 - 疼痛维度覆盖不完整，严重度、起病方式、诱因等没有系统规则。
 - 一轮会机械地展示全部缺失问题，没有智能排序和合并。
-- 默认达到 5 轮后会框架级强制放行，以避免无限循环；这不代表信息真的充分。
+- 第 3 轮后仍不充分时会静默进入病历确认页；这是交互上限，不代表模型判断已充分。
 - Critical 当前不使用 KG 或 RAG。KG/RAG 只进入提交后的 Diagnosis Runtime。
 
 ### 5.7 交给后续开发者的替换方式
@@ -658,19 +659,20 @@ GASTROMAS_LOCAL_DATA_DIR="$HOME/.local/share/gastromas"
 mkdir -p -- "$GASTROMAS_LOCAL_DATA_DIR"
 export GASTROMAS_DATABASE_PATH="$GASTROMAS_LOCAL_DATA_DIR/gastromas.sqlite3"
 
-export GASTROMAS_CRITICAL_AGENT_MODE=rules
+export GASTROMAS_CRITICAL_AGENT_MODE=llm
 export GASTROMAS_CRITICAL_AGENT_MIN_COMPLAINT_CHARS=8
-export GASTROMAS_CRITICAL_AGENT_MAX_CLARIFICATION_ROUNDS=5
+export GASTROMAS_CRITICAL_AGENT_MAX_CLARIFICATION_ROUNDS=3
+export GASTROMAS_CRITICAL_AGENT_TIMEOUT_SECONDS=60
 
-export GASTROMAS_LLM_BASE_URL=https://openrouter.ai/api/v1
-export GASTROMAS_LLM_ALLOWED_HOSTS=openrouter.ai
-export GASTROMAS_LLM_MODEL=deepseek/deepseek-v4-flash-0731
-export GASTROMAS_LLM_SEND_THINKING=false
-# 这是当前 OpenRouter/DeepSeek 部署选择，不是通用兼容接口必填项。
-export GASTROMAS_LLM_SEND_REASONING_EFFORT=true
+export GASTROMAS_LLM_BASE_URL=https://api.deepseek.com
+export GASTROMAS_LLM_ALLOWED_HOSTS=api.deepseek.com
+export GASTROMAS_LLM_MODEL=deepseek-v4-flash
+export GASTROMAS_LLM_THINKING=disabled
+export GASTROMAS_LLM_SEND_THINKING=true
+export GASTROMAS_LLM_SEND_REASONING_EFFORT=false
 export GASTROMAS_LLM_SEND_RESPONSE_FORMAT=true
-export GASTROMAS_LLM_STRICT_JSON_SCHEMA=true
-export GASTROMAS_LLM_REQUIRE_PARAMETERS=true
+export GASTROMAS_LLM_STRICT_JSON_SCHEMA=false
+export GASTROMAS_LLM_REQUIRE_PARAMETERS=false
 
 export GASTROMAS_SPEECH_PROVIDER=qwen3_asr
 export GASTROMAS_SPEECH_MODEL=Qwen/Qwen3-ASR-1.7B
@@ -678,9 +680,9 @@ export GASTROMAS_SPEECH_MODEL_REVISION=7278e1e70fe206f11671096ffdd38061171dd6e5
 export GASTROMAS_SPEECH_DEVICE=cuda
 export GASTROMAS_SPEECH_COMPUTE_TYPE=bfloat16
 
-read -rsp 'OpenRouter API Key: ' GASTROMAS_LLM_API_KEY
+read -rsp 'DeepSeek API Key: ' DEEPSEEK_API_KEY
 echo
-export GASTROMAS_LLM_API_KEY
+export DEEPSEEK_API_KEY
 ```
 
 Settings 直接读取启动进程环境；仅创建 `.env` 文件不会自动生效。必须在启动 uvicorn 的同一个 Shell 或服务管理器中导出变量。
@@ -805,11 +807,11 @@ app/web/src/services/ApiTriageService.test.ts
 
 ### P0：交付 Critical 开发者
 
-1. 修复 Q/A Prompt 文本污染，不让问题模板参与充分性判断。
-2. 定义经临床审核的信息充分性 rubric。
-3. 正确处理“不知道”、否定、同义表达、错别字和矛盾回答。
-4. 决定完善 rules、启用现有 llm，或实现新的 `CriticalAgent`。
-5. 取消或重新定义“达到 5 轮后强制充分”的业务语义。
+1. 使用合成小儿消化病历验证 DeepSeek 问题相关性和重复控制。
+2. 由医生继续审核信息充分性 rubric 与 Prompt 表达。
+3. 评估“不知道”、否定、同义表达、错别字和矛盾回答。
+4. 保持 rules/stub 仅用于工程回归，不宣称为正式医学能力。
+5. 对“第 3 轮后静默进入病历确认页”做可用性与安全评估。
 
 ### P0：医学数据与安全
 

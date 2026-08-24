@@ -35,6 +35,40 @@ def test_kg_only_mode_does_not_require_external_llm_configuration(
     assert settings.readiness_errors() == []
 
 
+def test_kg_only_with_llm_critical_requires_explicit_external_llm() -> None:
+    settings = Settings(
+        agent_mode="kg_only",
+        critical_agent_mode="llm",
+        external_llm_enabled=False,
+        llm_api_key="test-key",
+    )
+
+    assert settings.readiness_errors() == ["EXTERNAL_LLM_DISABLED"]
+
+
+def test_kg_only_with_llm_critical_requires_provider_key() -> None:
+    settings = Settings(
+        agent_mode="kg_only",
+        critical_agent_mode="llm",
+        external_llm_enabled=True,
+    )
+
+    assert settings.readiness_errors() == ["MODEL_PROVIDER_NOT_CONFIGURED"]
+
+
+def test_critical_rounds_default_to_three_and_reject_unbounded_values() -> None:
+    assert Settings().critical_agent_max_clarification_rounds == 3
+    for invalid in (0, 4, 50):
+        with pytest.raises(ValidationError):
+            Settings(critical_agent_max_clarification_rounds=invalid)
+
+
+def test_critical_timeout_defaults_to_sixty_and_is_bounded() -> None:
+    assert Settings().critical_agent_timeout_seconds == 60.0
+    with pytest.raises(ValidationError):
+        Settings(critical_agent_timeout_seconds=60.1)
+
+
 def test_from_env_resolves_runtime_paths_from_backend_root_not_process_cwd(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -88,12 +122,85 @@ def test_blank_secret_environment_values_are_treated_as_missing(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setenv("LLM_API_KEY", "   ")
+    monkeypatch.delenv("DEEPSEEK_API_KEY", raising=False)
     monkeypatch.setenv("DOCTOR_ACCESS_CODE", "")
+    monkeypatch.setenv("GASTROMAS_DASHSCOPE_API_KEY", "  ")
 
     settings = Settings.from_env()
 
     assert settings.llm_api_key is None
     assert settings.doctor_access_code is None
+    assert settings.dashscope_api_key is None
+
+
+def test_from_env_reuses_deepseek_api_key_for_critical_provider(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("GASTROMAS_LLM_API_KEY", raising=False)
+    monkeypatch.delenv("LLM_API_KEY", raising=False)
+    monkeypatch.setenv("DEEPSEEK_API_KEY", "shared-deepseek-test-key")
+
+    settings = Settings.from_env()
+
+    assert settings.llm_api_key is not None
+    assert settings.llm_api_key.get_secret_value() == "shared-deepseek-test-key"
+
+
+def test_app_specific_llm_key_overrides_shared_deepseek_key(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("GASTROMAS_LLM_API_KEY", "app-specific-test-key")
+    monkeypatch.setenv("DEEPSEEK_API_KEY", "shared-deepseek-test-key")
+
+    settings = Settings.from_env()
+
+    assert settings.llm_api_key is not None
+    assert settings.llm_api_key.get_secret_value() == "app-specific-test-key"
+
+
+def test_dashscope_speech_configuration_is_region_bound_and_secret_safe(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("GASTROMAS_AGENT_MODE", "kg_only")
+    monkeypatch.setenv("GASTROMAS_SPEECH_PROVIDER", "dashscope_qwen")
+    monkeypatch.setenv("GASTROMAS_DASHSCOPE_API_KEY", "test-dashscope-secret")
+    monkeypatch.setenv(
+        "GASTROMAS_DASHSCOPE_BASE_URL",
+        "https://dashscope.aliyuncs.com/compatible-mode/v1",
+    )
+    monkeypatch.setenv(
+        "GASTROMAS_DASHSCOPE_ALLOWED_HOSTS",
+        "dashscope.aliyuncs.com",
+    )
+    monkeypatch.setenv(
+        "GASTROMAS_DASHSCOPE_MODEL",
+        "qwen3-asr-flash-2026-02-10",
+    )
+
+    settings = Settings.from_env()
+
+    assert settings.speech_provider == "dashscope_qwen"
+    assert settings.dashscope_api_key is not None
+    assert settings.dashscope_api_key.get_secret_value() == "test-dashscope-secret"
+    assert settings.dashscope_base_url == (
+        "https://dashscope.aliyuncs.com/compatible-mode/v1"
+    )
+    assert settings.dashscope_allowed_hosts == ("dashscope.aliyuncs.com",)
+    assert settings.dashscope_model == "qwen3-asr-flash-2026-02-10"
+    assert "test-dashscope-secret" not in repr(settings)
+    assert settings.readiness_errors() == []
+
+
+def test_dashscope_speech_requires_key_and_rejects_untrusted_endpoint() -> None:
+    missing = Settings(agent_mode="kg_only", speech_provider="dashscope_qwen")
+    assert missing.readiness_errors() == ["SPEECH_PROVIDER_NOT_CONFIGURED"]
+
+    with pytest.raises(ValidationError):
+        Settings(
+            speech_provider="dashscope_qwen",
+            dashscope_api_key="test-dashscope-secret",
+            dashscope_base_url="https://attacker.example/compatible-mode/v1",
+        )
 
 
 def test_settings_forbid_unknown_configuration_keys() -> None:

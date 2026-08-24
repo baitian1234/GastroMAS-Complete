@@ -41,13 +41,15 @@ class CriticalAgentError(ProblemException):
 class CriticalAgent(Protocol):
     """Assess EMR sufficiency and, when insufficient, produce follow-ups.
 
-    Synchronous and fast (target < 8s); the framework applies the round limit
-    and persistence. ``agent_version`` must be a stable implementation label.
+    Synchronous and bounded (cloud-call deadline <= 60s); the framework applies
+    the round limit and persistence. ``agent_version`` must be a stable label.
     """
 
     agent_version: str
 
     def assess(self, case: CriticalAgentCase) -> SufficiencyVerdict: ...
+
+    def close(self) -> None: ...
 
 
 __all__ = [

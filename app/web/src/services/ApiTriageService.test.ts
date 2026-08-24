@@ -186,6 +186,7 @@ function requestAt(fetcher: ReturnType<typeof sequenceFetcher>, index: number) {
 
 describe('ApiTriageService', () => {
   beforeEach(() => {
+    vi.useRealTimers()
     localStorage.clear()
     document.cookie = 'gastromas_patient_csrf=patient-csrf; path=/'
     document.cookie = 'gastromas_doctor_csrf=doctor-csrf; path=/'
@@ -317,6 +318,38 @@ describe('ApiTriageService', () => {
       init: { method: 'GET' },
     })
     expect(resume.read()).toMatchObject({ caseId: CASE_ID, revision: 2 })
+  })
+
+  it('gives a Critical assessment its dedicated 90 second timeout', async () => {
+    vi.useFakeTimers()
+    const fetcher = vi.fn<Fetcher>(
+      (_url: RequestInfo | URL, init?: RequestInit) =>
+        new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => {
+            reject(new DOMException('aborted', 'AbortError'))
+          })
+        }),
+    )
+    const resume = new PatientResumeRepository(localStorage)
+    resume.save({ caseId: CASE_ID, revision: 1, etag: `"case-${CASE_ID}-r1"` })
+    const service = new ApiTriageService(
+      new HttpClient({ baseUrl: '/api/v1', fetcher, timeoutMs: 15_000 }),
+      resume,
+      { createOperationId: () => 'operation-id-critical-timeout-0001' },
+    )
+
+    const request = service.assessCriticalCase(CASE_ID)
+    const assertion = expect(request).rejects.toEqual(
+      expect.objectContaining({
+        name: 'HttpTimeoutError',
+        code: 'REQUEST_TIMEOUT',
+        timeoutMs: 90_000,
+      }),
+    )
+    await vi.advanceTimersByTimeAsync(90_000)
+
+    await assertion
+    expect(fetcher).toHaveBeenCalledTimes(1)
   })
 
   it('implements the complete patient case, answer, submit, poll and retry API', async () => {

@@ -209,7 +209,12 @@ export class ApiTriageService implements RemoteTriageService {
     const assessment = await this.client.post<ApiCriticalAssessment>(
       `/patient/cases/${encodeURIComponent(caseId)}/critical-assessment`,
       {},
-      { idempotencyKey: operationId, signal, validate: isApiCriticalAssessment },
+      {
+        idempotencyKey: operationId,
+        signal,
+        timeoutMs: 90_000,
+        validate: isApiCriticalAssessment,
+      },
     )
     return structuredClone(assessment)
   }

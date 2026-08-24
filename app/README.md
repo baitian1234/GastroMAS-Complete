@@ -42,13 +42,13 @@ GastroAgent/
 
 后端实现了两种明确、互不静默降级的运行模式：
 
-- `kg_only`：推荐的本地模式。使用本机已准备的合并图谱、确定性知识索引与安全规则，不调用外部模型，适合本地调试、隐私优先部署和离线验收。
+- `kg_only`：后置诊断使用本机已准备的合并图谱、确定性知识索引与安全规则，本身不调用外部模型。诊断前 Critical 可独立使用云端 LLM。
 - `agents`：完整四阶段模型 Agent。依次完成证据整理、机制推理、诊断/行动决策与 critic 审查，同时保留图谱检索依据和运行 provenance。必须显式启用外部模型并配置 API Key；配置缺失时 readiness 会失败，不会偷偷回退成假结果。
 
 诊断前的 Critical Agent 有四种装配模式：
 
 - `rules`：确定性的工程启发式实现，不调用外部模型，适合本地端到端运行；它不是经过临床验证的医学判断。
-- `llm`：可选的严格 JSON 模式，复用外部 `JsonLlmClient` Provider；必须显式启用外部模型并配置 Provider，失败时返回稳定错误，不回退到规则或桩结果。
+- `llm`：当前目标模式。前置 Agent 独立拥有 DeepSeek `JsonLlmClient`，不从诊断 runtime 取 Provider；失败时返回稳定错误，不回退到 rules/stub。
 - `stub`：只用于联调和测试的关键词桩，不代表医学判断。
 - `disabled`：跳过充分性核查并显示风险提示，允许患者手动提交。
 
@@ -100,9 +100,10 @@ uv pip check
 以完全本地的真实 `kg_only` 模式启动：
 
 ```bash
-export GASTROMAS_AGENT_MODE=kg_only
-export GASTROMAS_EXTERNAL_LLM_ENABLED=false
-export GASTROMAS_CRITICAL_AGENT_MODE=rules
+export GASTROMAS_AGENT_MODE=agents
+export GASTROMAS_EXTERNAL_LLM_ENABLED=true
+export GASTROMAS_CRITICAL_AGENT_MODE=llm
+# DEEPSEEK_API_KEY 与图谱/实验 runner 共用，由密钥服务或进程环境注入
 export GASTROMAS_DOCTOR_ACCESS_CODE='请设置至少 12 位的本地医生访问码'
 export GASTROMAS_DOCTOR_REGISTRATION_CODE='请设置医院发放的医生注册邀请码'
 export GASTROMAS_SESSION_HMAC_SECRET='请设置至少 32 位的随机会话签名密钥'
@@ -132,6 +133,12 @@ export GASTROMAS_SPEECH_COMPUTE_TYPE=bfloat16
 `faster_whisper` Provider 仍作为旧环境兼容回退，但不再是患者功能的默认配置。
 可通过 `GASTROMAS_SPEECH_CONTEXT` 补充本院科室词汇；上下文只能帮助忠实转写，
 不得要求模型推断诊断或补写患者没有说出的症状。
+
+在无 CUDA 的开发机上，可显式配置 `GASTROMAS_SPEECH_PROVIDER=dashscope_qwen`
+调用阿里云百炼托管的 Qwen-ASR。中国（北京）地域使用
+`https://dashscope.aliyuncs.com/compatible-mode/v1`；API Key 仅注入后端，真实患者
+音频接入前必须完成医院授权和云端数据处理评审。建议固定模型快照
+`qwen3-asr-flash-2026-02-10`，不要把云端模型记作开源 `Qwen3-ASR-1.7B`。
 
 若暂不启用语音，可设置 `GASTROMAS_SPEECH_PROVIDER=disabled`，患者页仍保留
 文字输入。单段录音限制为 60 秒、5 MiB；服务端只在内存中完成解码与转写，
@@ -184,7 +191,7 @@ curl -s http://127.0.0.1:8000/api/v1/health/ready
 ```bash
 export GASTROMAS_AGENT_MODE=agents
 export GASTROMAS_EXTERNAL_LLM_ENABLED=true
-export GASTROMAS_LLM_API_KEY='从安全密钥服务注入，不要写入仓库'
+export DEEPSEEK_API_KEY='与图谱/实验 runner 共用，从安全密钥服务注入'
 export GASTROMAS_LLM_BASE_URL='https://api.deepseek.com'
 export GASTROMAS_LLM_ALLOWED_HOSTS='api.deepseek.com'
 export GASTROMAS_LLM_MODEL='deepseek-v4-flash'

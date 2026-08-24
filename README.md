@@ -41,14 +41,16 @@ uv sync --extra speech-qwen --extra test --locked
 .venv/bin/python scripts/build_knowledge_index.py \
   --kg-dir data/kg \
   --index-dir var/knowledge-index
-export GASTROMAS_AGENT_MODE=kg_only
-export GASTROMAS_CRITICAL_AGENT_MODE=rules
+export GASTROMAS_AGENT_MODE=agents
+export GASTROMAS_EXTERNAL_LLM_ENABLED=true
+export GASTROMAS_CRITICAL_AGENT_MODE=llm
+# DEEPSEEK_API_KEY 与图谱/实验 runner 共用，由密钥服务或进程环境注入
 .venv/bin/uvicorn gastromas_api.main:app --host 127.0.0.1 --port 8000
 ```
 
-`rules` 是用于工程运行的确定性启发式充分性判断，未经临床验证；如切换为 `llm`，还须
-显式启用并配置外部模型 Provider。仓库不包含上述命令所需的 KG、知识索引或运行时
-数据库，它们必须按数据边界文档在本地准备。
+目标运行组合是“前置独立 DeepSeek LLM Critical + 后置 DeepSeek
+Evidence/Mechanism/Diagnosis/Critic”，后置四阶段仍使用本地 KG 与知识索引作为约束和
+检索上下文。仓库不包含 KG、知识索引、运行时数据库或 API Key。
 
 启动 Web：
 

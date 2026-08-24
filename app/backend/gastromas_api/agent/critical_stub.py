@@ -10,14 +10,16 @@ from __future__ import annotations
 
 import re
 from datetime import UTC, datetime
-from typing import Protocol
+from threading import Lock
+from typing import Protocol, Self
 
-from pydantic import ValidationError
+from pydantic import Field, ValidationError, model_validator
 
 from .critical import CriticalAgentError
 from .critical_contract import (
     CriticalAgentCase,
     FollowUpPrompt,
+    MAX_FOLLOW_UP_PROMPTS,
     MissingDimension,
     SufficiencyVerdict,
 )
@@ -32,8 +34,9 @@ from ..security import redact_clinical_text
 
 STUB_AGENT_VERSION = "gastromas-critical-stub-v0"
 RULES_AGENT_VERSION = "gastromas-critical-rules-v1"
-LLM_AGENT_VERSION = "gastromas-critical-llm-v1"
-DEFAULT_CRITICAL_TIMEOUT_SECONDS = 8.0
+LLM_AGENT_VERSION = "gastromas-critical-llm-v2-pediatric"
+DEFAULT_CRITICAL_TIMEOUT_SECONDS = 60.0
+RAW_MAX_FOLLOW_UP_PROMPTS = 12
 
 #: Stable follow-up prompts for the three core dimensions the stub requires.
 #: Decision G removed the structured questionnaire, so duration/quality/location
@@ -114,9 +117,27 @@ class _CriticalLlmOutput(StrictAgentModel):
     """Model-produced fields only; framework-owned metadata is injected later."""
 
     sufficient: bool
-    missing_dimensions: list[MissingDimension]
-    follow_up_prompts: list[FollowUpPrompt]
-    confidence: float
+    missing_dimensions: list[MissingDimension] = Field(max_length=20)
+    follow_up_prompts: list[FollowUpPrompt] = Field(
+        max_length=RAW_MAX_FOLLOW_UP_PROMPTS
+    )
+    confidence: float = Field(ge=0, le=1)
+
+    @model_validator(mode="after")
+    def validate_raw_consistency(self) -> Self:
+        if self.sufficient and (
+            self.missing_dimensions or self.follow_up_prompts
+        ):
+            raise ValueError("sufficient raw output must be empty")
+        if not self.sufficient and (
+            not self.missing_dimensions or not self.follow_up_prompts
+        ):
+            raise ValueError("insufficient raw output must carry follow-ups")
+        if {item.dimension for item in self.missing_dimensions} != {
+            item.dimension for item in self.follow_up_prompts
+        }:
+            raise ValueError("raw dimensions must match prompts")
+        return self
 
 
 class _TypedJsonProvider(Protocol):
@@ -135,10 +156,25 @@ def _stub_text(case: CriticalAgentCase) -> str:
     return f"{record.chief_complaint} {record.present_illness}".strip()
 
 
+def _normalized_followups(
+    missing: list[MissingDimension],
+    prompts: list[FollowUpPrompt],
+) -> tuple[list[MissingDimension], list[FollowUpPrompt]]:
+    selected_prompts = list(prompts[:MAX_FOLLOW_UP_PROMPTS])
+    selected_dimensions = {item.dimension for item in selected_prompts}
+    selected_missing = [
+        item for item in missing if item.dimension in selected_dimensions
+    ]
+    return selected_missing, selected_prompts
+
+
 class StubCriticalAgent:
     """Deterministic keyword stub. Wiring tests only — not a medical judgment."""
 
     agent_version = STUB_AGENT_VERSION
+
+    def close(self) -> None:
+        return None
 
     def assess(self, case: CriticalAgentCase) -> SufficiencyVerdict:
         text = _stub_text(case)
@@ -184,6 +220,9 @@ class RulesCriticalAgent:
             raise ValueError("min_complaint_chars must be an integer from 0 to 500")
         self._min_complaint_chars = min_complaint_chars
 
+    def close(self) -> None:
+        return None
+
     def assess(self, case: CriticalAgentCase) -> SufficiencyVerdict:
         text = re.sub(r"\s+", "", _stub_text(case))
         missing: list[MissingDimension] = []
@@ -212,6 +251,7 @@ class RulesCriticalAgent:
             add("other", "当前描述过短，缺少可用于判断的具体信息", "clarify_other")
 
         sufficient = not missing
+        missing, prompts = _normalized_followups(missing, prompts)
         return SufficiencyVerdict(
             case_id=case.case_id,
             sufficient=sufficient,
@@ -233,15 +273,37 @@ class LlmCriticalAgent:
         provider: _TypedJsonProvider,
         *,
         timeout_seconds: float = DEFAULT_CRITICAL_TIMEOUT_SECONDS,
+        close_provider: bool = False,
     ) -> None:
         if not isinstance(timeout_seconds, (int, float)) or not 0 < float(
             timeout_seconds
-        ) <= 30:
-            raise ValueError("timeout_seconds must be between 0 and 30")
+        ) <= 60:
+            raise ValueError("timeout_seconds must be between 0 and 60")
         if not callable(getattr(provider, "complete_typed", None)):
             raise ValueError("provider does not expose complete_typed")
         self._provider = provider
         self._timeout_seconds = float(timeout_seconds)
+        self._close_provider = close_provider
+        self._closed = False
+        self._close_lock = Lock()
+
+    def close(self) -> None:
+        if not self._close_provider:
+            return
+        with self._close_lock:
+            if self._closed:
+                return
+            self._closed = True
+        try:
+            close = getattr(self._provider, "close")
+        except Exception:
+            return
+        if not callable(close):
+            return
+        try:
+            close()
+        except Exception:
+            return
 
     def assess(self, case: CriticalAgentCase) -> SufficiencyVerdict:
         record = case.medical_record
@@ -267,11 +329,15 @@ class LlmCriticalAgent:
                 timeout_seconds=self._timeout_seconds,
             )
             model_output = _CriticalLlmOutput.model_validate(raw)
+            missing, prompts = _normalized_followups(
+                model_output.missing_dimensions,
+                model_output.follow_up_prompts,
+            )
             verdict = SufficiencyVerdict(
                 case_id=case.case_id,
                 sufficient=model_output.sufficient,
-                missing_dimensions=model_output.missing_dimensions,
-                follow_up_prompts=model_output.follow_up_prompts,
+                missing_dimensions=missing,
+                follow_up_prompts=prompts,
                 confidence=model_output.confidence,
                 agent_version=self.agent_version,
                 assessed_at=datetime.now(UTC),

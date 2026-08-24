@@ -21,6 +21,11 @@ from pydantic import (
 
 
 DEFAULT_LLM_HOST = "api.deepseek.com"
+DEFAULT_DASHSCOPE_HOST = "dashscope.aliyuncs.com"
+DEFAULT_DASHSCOPE_BASE_URL = (
+    "https://dashscope.aliyuncs.com/compatible-mode/v1"
+)
+DEFAULT_DASHSCOPE_MODEL = "qwen3-asr-flash-2026-02-10"
 BACKEND_ROOT = Path(__file__).resolve().parent.parent
 _INTEGER_TEXT = re.compile(r"[+-]?\d+")
 _COOKIE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}\Z")
@@ -181,13 +186,13 @@ class Settings(BaseModel):
         default=8, strict=True, ge=0, le=500
     )
     critical_agent_max_clarification_rounds: int = Field(
-        default=5, strict=True, ge=0, le=50
+        default=3, strict=True, ge=1, le=3
     )
     critical_agent_timeout_seconds: float = Field(
-        default=8.0,
+        default=60.0,
         strict=True,
         gt=0,
-        le=30,
+        le=60,
         allow_inf_nan=False,
     )
     questionnaire_required: bool = False
@@ -284,7 +289,7 @@ class Settings(BaseModel):
         default=262_144, strict=True, ge=65_536, le=10_485_760
     )
     speech_provider: Literal[
-        "disabled", "qwen3_asr", "faster_whisper"
+        "disabled", "qwen3_asr", "faster_whisper", "dashscope_qwen"
     ] = "qwen3_asr"
     speech_model: str = Field(
         default="Qwen/Qwen3-ASR-1.7B", min_length=1, max_length=200
@@ -314,6 +319,21 @@ class Settings(BaseModel):
     speech_max_duration_seconds: int = Field(
         default=60, strict=True, ge=1, le=300
     )
+    dashscope_api_key: SecretStr | None = None
+    dashscope_base_url: str = DEFAULT_DASHSCOPE_BASE_URL
+    dashscope_allowed_hosts: tuple[str, ...] = (DEFAULT_DASHSCOPE_HOST,)
+    dashscope_model: str = Field(
+        default=DEFAULT_DASHSCOPE_MODEL,
+        pattern=r"qwen3-asr-flash(?:-[0-9]{4}-[0-9]{2}-[0-9]{2})?",
+    )
+    dashscope_timeout_seconds: float = Field(
+        default=30.0,
+        strict=True,
+        gt=0,
+        le=120,
+        allow_inf_nan=False,
+    )
+    dashscope_max_attempts: int = Field(default=2, strict=True, ge=1, le=3)
     login_rate_limit_attempts: int = Field(default=5, strict=True, ge=1, le=100)
     login_rate_limit_window_seconds: int = Field(
         default=300, strict=True, ge=10, le=86_400
@@ -334,7 +354,8 @@ class Settings(BaseModel):
 
     @field_validator(
         "llm_api_key", "doctor_access_code", "doctor_registration_code",
-        "session_hmac_secret", "speech_model_revision", mode="before"
+        "session_hmac_secret", "speech_model_revision", "dashscope_api_key",
+        mode="before"
     )
     @classmethod
     def normalize_blank_secrets(cls, value: object) -> object:
@@ -355,6 +376,11 @@ class Settings(BaseModel):
     @field_validator("llm_allowed_hosts", mode="before")
     @classmethod
     def parse_allowed_hosts(cls, value: object) -> tuple[str, ...]:
+        return normalize_allowed_hosts(value)
+
+    @field_validator("dashscope_allowed_hosts", mode="before")
+    @classmethod
+    def parse_dashscope_allowed_hosts(cls, value: object) -> tuple[str, ...]:
         return normalize_allowed_hosts(value)
 
     @field_validator("allowed_origins", mode="before")
@@ -390,6 +416,7 @@ class Settings(BaseModel):
         "login_rate_limit_window_seconds",
         "critical_agent_min_complaint_chars",
         "critical_agent_max_clarification_rounds",
+        "dashscope_max_attempts",
         mode="before",
     )
     @classmethod
@@ -409,6 +436,7 @@ class Settings(BaseModel):
         "analysis_heartbeat_seconds",
         "analysis_reaper_interval_seconds",
         "worker_shutdown_timeout_seconds",
+        "dashscope_timeout_seconds",
         mode="before",
     )
     @classmethod
@@ -429,6 +457,11 @@ class Settings(BaseModel):
             self.llm_allowed_hosts,
         )
         self.llm_base_url = normalized_url
+        dashscope_url, _dashscope_host = validate_llm_endpoint(
+            self.dashscope_base_url,
+            self.dashscope_allowed_hosts,
+        )
+        self.dashscope_base_url = dashscope_url
         cookie_names = {
             self.patient_auth_cookie,
             self.patient_csrf_cookie,
@@ -495,6 +528,11 @@ class Settings(BaseModel):
         values: dict[str, str] = {}
         for field_name in cls.model_fields:
             upper = field_name.upper()
+            shared_deepseek = (
+                os.getenv("DEEPSEEK_API_KEY")
+                if field_name == "llm_api_key"
+                else None
+            )
             if field_name == "environment":
                 prefixed = os.getenv("GASTROMAS_ENV")
                 if prefixed is None:
@@ -504,6 +542,8 @@ class Settings(BaseModel):
             legacy = os.getenv(upper)
             if prefixed is not None:
                 values[field_name] = prefixed
+            elif shared_deepseek is not None:
+                values[field_name] = shared_deepseek
             elif legacy is not None:
                 values[field_name] = legacy
         return cls.model_validate(values)
@@ -512,10 +552,19 @@ class Settings(BaseModel):
         """Return stable machine-readable blockers for the selected agent mode."""
 
         errors: list[str] = []
-        if self.agent_mode == "agents" and not self.external_llm_enabled:
+        llm_required = (
+            self.agent_mode == "agents"
+            or self.critical_agent_mode == "llm"
+        )
+        if llm_required and not self.external_llm_enabled:
             errors.append("EXTERNAL_LLM_DISABLED")
-        if self.agent_mode == "agents" and self.llm_api_key is None:
+        if llm_required and self.llm_api_key is None:
             errors.append("MODEL_PROVIDER_NOT_CONFIGURED")
+        if (
+            self.speech_provider == "dashscope_qwen"
+            and self.dashscope_api_key is None
+        ):
+            errors.append("SPEECH_PROVIDER_NOT_CONFIGURED")
         return errors
 
 

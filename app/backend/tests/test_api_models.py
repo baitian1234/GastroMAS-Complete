@@ -1,4 +1,5 @@
 from datetime import UTC, datetime, timedelta
+from uuid import uuid4
 
 import pytest
 from pydantic import ValidationError
@@ -6,6 +7,7 @@ from pydantic import ValidationError
 from gastromas_api.api_models import (
     CompleteConsultationRequest,
     ConsultationDraftRequest,
+    CriticalAssessmentView,
     CreateFeedbackRequest,
     CreatePatientCaseRequest,
     CreateRevisionRequest,
@@ -13,8 +15,11 @@ from gastromas_api.api_models import (
     MiniPatientCaseCreatedView,
     DoctorLoginRequest,
     MetaView,
+    MissingDimensionView,
     QuestionnaireView,
     ReadyHealthView,
+    FollowUpPromptView,
+    SaveClarificationRequest,
     SaveAnswersRequest,
     SaveConsultationRequest,
     StartConsultationRequest,
@@ -75,6 +80,57 @@ def test_all_http_models_accept_and_serialize_camel_case_only_on_the_wire() -> N
             {
                 "answers": [{"questionId": "age", "value": True}],
                 "expectedRevision": 3,
+            }
+        )
+
+
+def _four_follow_up_views() -> list[FollowUpPromptView]:
+    return [
+        FollowUpPromptView(
+            id=f"clarify_duration_{index}",
+            dimension="duration",
+            prompt_text=f"第 {index} 个持续时间问题？",
+            expects="free_text",
+            options=[],
+        )
+        for index in range(4)
+    ]
+
+
+def test_critical_http_models_reject_more_than_three_prompts() -> None:
+    with pytest.raises(ValidationError):
+        CriticalAssessmentView(
+            case_id=str(uuid4()),
+            mode="llm",
+            sufficient=False,
+            missing_dimensions=[
+                MissingDimensionView(
+                    dimension="duration",
+                    reason="持续时间不明确",
+                )
+            ],
+            follow_up_prompts=_four_follow_up_views(),
+            confidence=0.7,
+            agent_version="test-v1",
+            assessed_at=datetime.now(UTC),
+            round=0,
+            max_rounds=3,
+            notice=None,
+        )
+
+
+def test_save_clarification_request_rejects_more_than_three_answers() -> None:
+    with pytest.raises(ValidationError):
+        SaveClarificationRequest.model_validate(
+            {
+                "expectedRevision": 2,
+                "answers": [
+                    {
+                        "promptId": f"clarify_duration_{index}",
+                        "value": f"第 {index} 个回答",
+                    }
+                    for index in range(4)
+                ],
             }
         )
 

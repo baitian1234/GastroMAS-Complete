@@ -63,7 +63,7 @@ def fake_runtime() -> RuntimeBundle:
 
 
 def make_settings(
-    tmp_path: Path, *, critical_mode: str = "stub", max_rounds: int = 5,
+    tmp_path: Path, *, critical_mode: str = "stub", max_rounds: int = 3,
 ) -> Settings:
     return Settings(
         agent_mode="kg_only",
@@ -187,7 +187,7 @@ def test_assess_critical_endpoint_returns_insufficient_camel_case_view(
         assert body["mode"] == "stub"
         assert body["sufficient"] is False
         assert body["round"] == 0
-        assert body["maxRounds"] == 5
+        assert body["maxRounds"] == 3
         assert body["notice"] is None
         assert {d["dimension"] for d in body["missingDimensions"]} == {
             "location", "duration", "quality",

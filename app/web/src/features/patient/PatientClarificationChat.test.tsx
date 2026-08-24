@@ -67,7 +67,7 @@ const INSUFFICIENT: ApiCriticalAssessment = {
   agentVersion: 'critical-stub-v1',
   assessedAt: '2026-08-20T08:00:00Z',
   round: 0,
-  maxRounds: 5,
+  maxRounds: 3,
   notice: null,
 }
 

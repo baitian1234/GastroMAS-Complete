@@ -100,6 +100,7 @@ from .http_security import (
 )
 from .problems import ProblemException, build_problem
 from .patient_intake import PatientIntakeError, PatientMedicalRecord
+from .agent.critical import CriticalAgent
 from .agent.critical_contract import (
     ClarificationAnswer,
     ClarificationExchange,
@@ -125,6 +126,7 @@ from .service import CaseService
 from .speech import (
     DEFAULT_QWEN3_ASR_MODEL,
     DEFAULT_QWEN3_ASR_REVISION,
+    DashScopeQwenSpeechProvider,
     DisabledSpeechToTextProvider,
     FasterWhisperProvider,
     Qwen3AsrProvider,
@@ -251,6 +253,7 @@ class ApplicationContext:
     auth_service: AuthService | None = None
     assembler: ProjectionAssembler | None = None
     runtime_bundle: RuntimeBundle | None = None
+    critical_agent: CriticalAgent | None = None
     worker: AnalysisWorker | None = None
     speech_provider: SpeechToTextProvider | None = None
     startup_error: str | None = None
@@ -281,6 +284,20 @@ def _auth_service(repository: Repository, settings: Settings) -> AuthService:
 def _speech_provider(settings: Settings) -> SpeechToTextProvider:
     if settings.speech_provider == "disabled":
         return DisabledSpeechToTextProvider()
+    if settings.speech_provider == "dashscope_qwen":
+        if settings.dashscope_api_key is None:
+            return DisabledSpeechToTextProvider()
+        return DashScopeQwenSpeechProvider(
+            api_key=settings.dashscope_api_key,
+            base_url=settings.dashscope_base_url,
+            allowed_hosts=settings.dashscope_allowed_hosts,
+            model=settings.dashscope_model,
+            medical_context=settings.speech_context,
+            timeout_seconds=settings.dashscope_timeout_seconds,
+            max_attempts=settings.dashscope_max_attempts,
+            max_audio_bytes=settings.speech_max_audio_bytes,
+            max_duration_seconds=float(settings.speech_max_duration_seconds),
+        )
     common_options = {
         "model_size_or_path": settings.speech_model,
         "device": settings.speech_device,
@@ -338,10 +355,8 @@ def _startup(
         return context
 
     try:
-        critical_agent = build_critical_agent(
-            settings, provider=context.runtime_bundle.provider
-        )
-        context.case_service.critical_agent = critical_agent
+        context.critical_agent = build_critical_agent(settings)
+        context.case_service.critical_agent = context.critical_agent
     except RuntimeFactoryError as error:
         context.startup_error = error.code
         return context
@@ -838,6 +853,9 @@ def create_app(
                     context.startup_error = "WORKER_UNAVAILABLE"
             if worker_stopped and context.runtime_bundle is not None:
                 context.runtime_bundle.close()
+            if context.critical_agent is not None:
+                context.critical_agent.close()
+                context.critical_agent = None
             if worker_stopped:
                 context.worker = None
                 context.runtime_bundle = None

@@ -105,7 +105,8 @@ DeepSeek 使用 OpenAI-compatible Chat Completions 与
 `response_format={"type":"json_object"}`。非思考模式用于降低这一受约束分类/补问任务的
 等待时间。
 
-`GASTROMAS_LLM_API_KEY` 只由运行环境注入，不得进入源码、示例配置值、日志或
+`DEEPSEEK_API_KEY` 与图谱/实验 runner 共用，只由运行环境注入；
+`GASTROMAS_LLM_API_KEY` 仅作为应用级显式覆盖。两者都不得进入源码、示例配置值、日志或
 Git 历史。`Settings.readiness_errors()` 在 `critical_agent_mode=llm` 时也必须校验
 `external_llm_enabled` 与 `llm_api_key`；这是云端调用安全门，不是与 KG 的运行依赖。
 

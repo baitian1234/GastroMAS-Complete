@@ -24,7 +24,7 @@ function insufficientAssessment() {
     agentVersion: 'critical-stub-v1',
     assessedAt: '2026-08-20T08:00:00Z',
     round: 0,
-    maxRounds: 5,
+    maxRounds: 3,
     notice: null,
   }
 }
@@ -54,6 +54,37 @@ describe('Critical API runtime contracts', () => {
     expect(isApiCriticalAssessment({
       ...assessment,
       sufficient: true,
+    })).toBe(false)
+  })
+
+  it('rejects a fourth Critical prompt, dimension or clarification answer', () => {
+    const assessment = insufficientAssessment()
+    const fourPrompts = Array.from({ length: 4 }, (_, index) => ({
+      ...assessment.followUpPrompts[0],
+      id: `clarify_duration_${index}`,
+    }))
+    expect(isApiCriticalAssessment({
+      ...assessment,
+      followUpPrompts: fourPrompts,
+    })).toBe(false)
+    expect(isApiCriticalAssessment({
+      ...assessment,
+      missingDimensions: Array.from({ length: 4 }, () => ({
+        dimension: 'duration',
+        reason: '缺少持续时间',
+      })),
+    })).toBe(false)
+    expect(isApiClarificationExchange({
+      id: '123e4567-e89b-42d3-a456-426614174001',
+      caseId: CASE_ID,
+      round: 1,
+      prompts: fourPrompts,
+      answers: fourPrompts.map((prompt) => ({
+        promptId: prompt.id,
+        value: '三天',
+      })),
+      appendedPresentIllness: '补充回答',
+      createdAt: '2026-08-20T08:01:00Z',
     })).toBe(false)
   })
 

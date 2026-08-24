@@ -32,6 +32,8 @@ MissingDimensionName = Literal[
 ]
 
 FollowUpExpect = Literal["free_text", "single", "multi"]
+MAX_FOLLOW_UP_PROMPTS = 3
+MAX_FOLLOW_UP_OPTIONS = 12
 
 #: Framework-level Critical Agent operating mode (mirrors ``Settings``).
 CriticalAgentMode = Literal["stub", "rules", "llm", "disabled"]
@@ -51,7 +53,24 @@ class FollowUpPrompt(StrictAgentModel):
     dimension: MissingDimensionName
     prompt_text: str = Field(min_length=1, max_length=500)
     expects: FollowUpExpect = "free_text"
-    options: list[str] = Field(default_factory=list, max_length=12)
+    options: list[str] = Field(
+        default_factory=list,
+        max_length=MAX_FOLLOW_UP_OPTIONS,
+    )
+
+    @model_validator(mode="after")
+    def validate_options_for_expectation(self) -> Self:
+        normalized = [option.strip() for option in self.options]
+        if any(not option for option in normalized):
+            raise ValueError("follow-up options must be non-empty")
+        if len(normalized) != len(set(normalized)):
+            raise ValueError("follow-up options must be unique")
+        if self.expects == "free_text" and normalized:
+            raise ValueError("free_text follow-ups must not carry options")
+        if self.expects in {"single", "multi"} and not normalized:
+            raise ValueError("choice follow-ups must carry options")
+        self.options = normalized
+        return self
 
 
 class SufficiencyVerdict(StrictAgentModel):
@@ -65,10 +84,10 @@ class SufficiencyVerdict(StrictAgentModel):
     case_id: str = Field(min_length=1, max_length=128)
     sufficient: bool
     missing_dimensions: list[MissingDimension] = Field(
-        default_factory=list, max_length=20
+        default_factory=list, max_length=MAX_FOLLOW_UP_PROMPTS
     )
     follow_up_prompts: list[FollowUpPrompt] = Field(
-        default_factory=list, max_length=12
+        default_factory=list, max_length=MAX_FOLLOW_UP_PROMPTS
     )
     confidence: float = Field(ge=0, le=1)
     agent_version: str = Field(min_length=1, max_length=100)
@@ -134,8 +153,8 @@ class ClarificationExchange(StrictAgentModel):
     id: str = Field(min_length=1, max_length=128)
     case_id: str = Field(min_length=1, max_length=128)
     round: int = Field(ge=1)
-    prompts: list[FollowUpPrompt] = Field(max_length=12)
-    answers: list[ClarificationAnswer] = Field(max_length=12)
+    prompts: list[FollowUpPrompt] = Field(max_length=MAX_FOLLOW_UP_PROMPTS)
+    answers: list[ClarificationAnswer] = Field(max_length=MAX_FOLLOW_UP_PROMPTS)
     appended_present_illness: str = Field(default="", max_length=8_000)
     created_at: datetime
 
@@ -160,10 +179,10 @@ class CriticalAssessment(StrictAgentModel):
     mode: CriticalAgentMode
     sufficient: bool
     missing_dimensions: list[MissingDimension] = Field(
-        default_factory=list, max_length=20
+        default_factory=list, max_length=MAX_FOLLOW_UP_PROMPTS
     )
     follow_up_prompts: list[FollowUpPrompt] = Field(
-        default_factory=list, max_length=12
+        default_factory=list, max_length=MAX_FOLLOW_UP_PROMPTS
     )
     confidence: float = Field(ge=0, le=1)
     agent_version: str = Field(min_length=1, max_length=100)
@@ -188,6 +207,8 @@ __all__ = [
     "ClarificationExchange",
     "FollowUpExpect",
     "FollowUpPrompt",
+    "MAX_FOLLOW_UP_OPTIONS",
+    "MAX_FOLLOW_UP_PROMPTS",
     "MissingDimension",
     "MissingDimensionName",
     "SufficiencyVerdict",

@@ -388,6 +388,44 @@ def test_lifespan_stops_worker_before_closing_runtime_provider(
     assert events == ["worker-start", "worker-stop", "runtime-close"]
 
 
+def test_lifespan_closes_prediagnosis_critical_agent_independently(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    real_index_dir: Path,
+) -> None:
+    from gastromas_api import main
+    from gastromas_api.runtime_factory import build_runtime
+
+    settings = app_settings(tmp_path, real_index_dir)
+    bundle = build_runtime(settings)
+
+    class CloseProbeCriticalAgent:
+        agent_version = "critical-close-probe-v1"
+
+        def __init__(self) -> None:
+            self.close_count = 0
+
+        def assess(self, _case: object) -> object:
+            raise AssertionError("assessment is not part of this lifecycle test")
+
+        def close(self) -> None:
+            self.close_count += 1
+
+    critical = CloseProbeCriticalAgent()
+
+    def build_probe(*_args: object, **_kwargs: object) -> object:
+        return critical
+
+    monkeypatch.setattr(main, "build_critical_agent", build_probe)
+    app = create_app(settings, runtime=bundle)
+
+    with TestClient(app) as client:
+        assert client.get("/api/v1/health/live").status_code == 200
+        assert app.state.context.critical_agent is critical
+
+    assert critical.close_count == 1
+
+
 def test_shutdown_timeout_never_closes_provider_under_live_worker_threads(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,

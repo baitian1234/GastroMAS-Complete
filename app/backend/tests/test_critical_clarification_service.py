@@ -8,8 +8,11 @@ import pytest
 
 from gastromas_api.agent.critical_contract import (
     ClarificationAnswer,
+    CriticalAgentCase,
     CriticalAssessment,
     FollowUpPrompt,
+    MissingDimension,
+    SufficiencyVerdict,
 )
 from gastromas_api.agent.critical_stub import (
     STUB_AGENT_VERSION,
@@ -30,7 +33,7 @@ def repository(tmp_path: Path) -> Repository:
 def _settings(
     *,
     mode: str = "stub",
-    max_rounds: int = 5,
+    max_rounds: int = 3,
     questionnaire: bool = False,
 ) -> Settings:
     return Settings(
@@ -88,7 +91,7 @@ def test_assess_critical_disabled_synthesizes_sufficient_with_notice(
     assert assessment.sufficient is True
     assert assessment.follow_up_prompts == []
     assert assessment.round == 0
-    assert assessment.max_rounds == 5
+    assert assessment.max_rounds == 3
     assert assessment.notice is not None
     assert "未启用信息充分性核查" in assessment.notice
     # The synthesised disabled verdict is still persisted for history.
@@ -226,12 +229,12 @@ def test_assess_critical_round_limit_override_unlocks_submission(
     )
 
     second = service.assess_critical(case.id, patient.id)
-    # Decision E: round 1 >= max_rounds 1 and still insufficient -> unlock.
+    # The configured final round releases silently after a valid verdict.
     assert second.sufficient is True
+    assert second.missing_dimensions == []
     assert second.follow_up_prompts == []
     assert second.round == 1
-    assert second.notice is not None
-    assert "补充问诊轮数上限" in second.notice
+    assert second.notice is None
 
     # Submit gate now passes because the latest assessment is sufficient.
     result = service.submit(
@@ -239,6 +242,80 @@ def test_assess_critical_round_limit_override_unlocks_submission(
         expected_revision=2,  # intake(1) + clarification(1) = 2
     )
     assert result.case.status == "analyzing"
+
+
+class AlwaysInsufficientCriticalAgent:
+    agent_version = "always-insufficient-test-v1"
+
+    def assess(self, case: CriticalAgentCase) -> SufficiencyVerdict:
+        return SufficiencyVerdict(
+            case_id=case.case_id,
+            sufficient=False,
+            missing_dimensions=[
+                MissingDimension(
+                    dimension="duration",
+                    reason="持续时间仍不明确",
+                )
+            ],
+            follow_up_prompts=[
+                FollowUpPrompt(
+                    id="clarify_duration",
+                    dimension="duration",
+                    prompt_text="这种不舒服持续多久了？",
+                    expects="free_text",
+                    options=[],
+                )
+            ],
+            confidence=0.6,
+            agent_version=self.agent_version,
+            assessed_at=datetime.now(UTC),
+        )
+
+    def close(self) -> None:
+        return None
+
+
+def test_third_round_insufficient_verdict_releases_silently(
+    repository: Repository,
+) -> None:
+    patient, case = _owned_case(repository, suffix="3")
+    service = CaseService(
+        repository,
+        critical_agent=AlwaysInsufficientCriticalAgent(),
+        settings=_settings(mode="llm", max_rounds=3),
+    )
+    revision = _intake(service, patient.id, case.id, "孩子肚子疼")
+    assessment = service.assess_critical(case.id, patient.id)
+
+    for round_number in range(1, 4):
+        result = service.save_clarification(
+            case.id,
+            patient.id,
+            [
+                ClarificationAnswer(
+                    prompt_id="clarify_duration",
+                    value=f"第{round_number}轮回答",
+                )
+            ],
+            revision,
+            idempotency_key=f"silent-round-{round_number}",
+        )
+        revision = result.case.revision
+        assessment = service.assess_critical(case.id, patient.id)
+
+    assert assessment.round == 3
+    assert assessment.max_rounds == 3
+    assert assessment.sufficient is True
+    assert assessment.missing_dimensions == []
+    assert assessment.follow_up_prompts == []
+    assert assessment.notice is None
+
+    submitted = service.submit(
+        case.id,
+        "submit-after-silent-release",
+        expected_revision=revision,
+    )
+    assert submitted.case.status == "analyzing"
 
 
 def test_assess_critical_requires_draft_not_started_state(

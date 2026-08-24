@@ -16,7 +16,7 @@
 - Preserve all pre-existing uncommitted DashScope ASR and documentation changes; never replace `config.py`, `main.py`, `.env.example`, READMEs, or `test_config.py` wholesale.
 - Keep `GASTROMAS_AGENT_MODE=kg_only`; do not modify `AgentRuntime`, `KgOnlyRuntime`, `CRITIC_PROMPT`, `CriticStageOutput`, doctor projections, KG artifacts, or index artifacts.
 - Prediagnosis Critical uses `deepseek-v4-flash`, OpenAI-compatible Chat Completions, JSON Object mode, and non-thinking mode.
-- `GASTROMAS_LLM_API_KEY` remains environment-only and must never appear in source, tests, docs, logs, shell output, or Git.
+- `DEEPSEEK_API_KEY` is shared with the graph/experiment runners and remains environment-only; `GASTROMAS_LLM_API_KEY` is an optional app-specific override. Neither may appear in source, logs, shell output, or Git.
 - Model-facing clinical text must continue through `redact_clinical_text` and `SECURITY_PREAMBLE`.
 - Do not send hospital cases, OCR text, or derived hospital data to DeepSeek; live smoke tests use synthetic complaints only.
 - For `sufficient=false`, the final framework contract contains 1–3 follow-ups; for `sufficient=true`, it contains zero.
@@ -1205,7 +1205,7 @@ GASTROMAS_LLM_SEND_REASONING_EFFORT=false
 GASTROMAS_LLM_SEND_RESPONSE_FORMAT=true
 GASTROMAS_LLM_STRICT_JSON_SCHEMA=false
 GASTROMAS_LLM_REQUIRE_PARAMETERS=false
-GASTROMAS_LLM_API_KEY=
+DEEPSEEK_API_KEY=
 ```
 
 Preserve every existing DashScope ASR line and its privacy warning.

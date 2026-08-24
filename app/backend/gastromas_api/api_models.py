@@ -17,6 +17,7 @@ from .contracts import (
     PatientCaseView,
     to_camel,
 )
+from .agent.critical_contract import MAX_FOLLOW_UP_PROMPTS
 from .questionnaire import (
     ANSWER_SCHEMA_VERSION,
     QUESTIONNAIRE,
@@ -244,10 +245,10 @@ class CriticalAssessmentView(ApiResponseContract):
     mode: Literal["stub", "rules", "llm", "disabled"]
     sufficient: bool
     missing_dimensions: list[MissingDimensionView] = Field(
-        default_factory=list, max_length=20
+        default_factory=list, max_length=MAX_FOLLOW_UP_PROMPTS
     )
     follow_up_prompts: list[FollowUpPromptView] = Field(
-        default_factory=list, max_length=12
+        default_factory=list, max_length=MAX_FOLLOW_UP_PROMPTS
     )
     confidence: float = Field(ge=0, le=1)
     agent_version: str = Field(min_length=1, max_length=100)
@@ -266,8 +267,8 @@ class ClarificationExchangeView(ApiResponseContract):
     id: str
     case_id: str
     round: int = Field(strict=True, ge=1)
-    prompts: list[FollowUpPromptView] = Field(max_length=12)
-    answers: list[ClarificationAnswerView] = Field(max_length=12)
+    prompts: list[FollowUpPromptView] = Field(max_length=MAX_FOLLOW_UP_PROMPTS)
+    answers: list[ClarificationAnswerView] = Field(max_length=MAX_FOLLOW_UP_PROMPTS)
     appended_present_illness: str = Field(default="", max_length=8_000)
     created_at: datetime
 
@@ -299,7 +300,10 @@ class SubmitCaseRequest(RevisionMutationRequest):
 
 
 class SaveClarificationRequest(RevisionMutationRequest):
-    answers: list[ClarificationAnswerRequest] = Field(min_length=1, max_length=12)
+    answers: list[ClarificationAnswerRequest] = Field(
+        min_length=1,
+        max_length=MAX_FOLLOW_UP_PROMPTS,
+    )
 
 
 class RetryAnalysisRequest(RevisionMutationRequest):

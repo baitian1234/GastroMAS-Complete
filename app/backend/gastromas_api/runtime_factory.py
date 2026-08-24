@@ -86,41 +86,8 @@ def build_runtime(
             runtime=KgOnlyRuntime(graph=loaded_graph, index=loaded_index),
         )
 
-    assert settings.llm_api_key is not None
+    provider = _build_json_llm_provider(settings, provider_factory)
     try:
-        provider = provider_factory(
-            api_key=settings.llm_api_key,
-            base_url=settings.llm_base_url,
-            allowed_hosts=settings.llm_allowed_hosts,
-            model=settings.llm_model,
-            thinking=settings.llm_thinking,
-            reasoning_effort=settings.llm_reasoning_effort,
-            send_thinking=settings.llm_send_thinking,
-            send_reasoning_effort=settings.llm_send_reasoning_effort,
-            send_response_format=settings.llm_send_response_format,
-            strict_json_schema=settings.llm_strict_json_schema,
-            require_parameters=settings.llm_require_parameters,
-            max_tokens=settings.llm_max_tokens,
-            temperature=settings.llm_temperature,
-            timeout_seconds=settings.llm_timeout_seconds,
-            max_attempts=settings.llm_max_attempts,
-            retry_base_seconds=settings.llm_retry_base_seconds,
-            max_backoff_seconds=settings.llm_max_backoff_seconds,
-            max_retry_after_seconds=settings.llm_max_retry_after_seconds,
-            max_response_bytes=settings.llm_max_response_bytes,
-        )
-    except ProviderError as exc:
-        code = (
-            exc.code
-            if exc.code == "MODEL_PROVIDER_NOT_CONFIGURED"
-            else "MODEL_PROVIDER_NOT_CONFIGURED"
-        )
-        raise RuntimeFactoryError(code) from None
-    except Exception:
-        raise RuntimeFactoryError("MODEL_PROVIDER_NOT_CONFIGURED") from None
-    try:
-        if not _provider_is_ready(provider):
-            raise ValueError("provider protocol is incomplete")
         runtime = AgentRuntime(
             graph=loaded_graph,
             index=loaded_index,
@@ -141,14 +108,15 @@ def build_critical_agent(
     settings: Settings,
     *,
     provider: object | None = None,
+    provider_factory: Callable[..., object] = JsonLlmClient,
 ) -> CriticalAgent | None:
     """Construct the configured Critical Agent, or ``None`` for disabled mode.
 
     ``disabled`` returns ``None`` so the service synthesises the decision-C
     verdict without an agent. ``stub`` returns the deterministic wiring stub;
     ``rules`` returns the non-clinically-validated engineering heuristic; and
-    ``llm`` uses the shared provider with a dedicated short deadline. No mode
-    silently falls back to another implementation.
+    ``llm`` independently owns a provider created from the model settings. No
+    mode silently falls back to another implementation.
     """
 
     mode = settings.critical_agent_mode
@@ -161,14 +129,21 @@ def build_critical_agent(
             min_complaint_chars=settings.critical_agent_min_complaint_chars
         )
     if mode == "llm":
-        if provider is None:
-            raise RuntimeFactoryError("MODEL_PROVIDER_NOT_CONFIGURED")
+        owns_provider = provider is None
+        selected_provider = (
+            _build_json_llm_provider(settings, provider_factory)
+            if provider is None
+            else provider
+        )
         try:
             return LlmCriticalAgent(
-                provider,  # type: ignore[arg-type]
+                selected_provider,  # type: ignore[arg-type]
                 timeout_seconds=settings.critical_agent_timeout_seconds,
+                close_provider=owns_provider,
             )
         except (TypeError, ValueError):
+            if owns_provider:
+                _close_provider(selected_provider)
             raise RuntimeFactoryError("MODEL_PROVIDER_NOT_CONFIGURED") from None
     raise RuntimeFactoryError("CRITICAL_AGENT_UNAVAILABLE")
 
@@ -206,6 +181,49 @@ def _provider_is_ready(provider: object) -> bool:
         and _SAFE_MODEL_NAME.fullmatch(model) is not None
         and (close is _MISSING or callable(close))
     )
+
+
+def _build_json_llm_provider(
+    settings: Settings,
+    provider_factory: Callable[..., object],
+) -> object:
+    if settings.llm_api_key is None:
+        raise RuntimeFactoryError("MODEL_PROVIDER_NOT_CONFIGURED")
+    try:
+        provider = provider_factory(
+            api_key=settings.llm_api_key,
+            base_url=settings.llm_base_url,
+            allowed_hosts=settings.llm_allowed_hosts,
+            model=settings.llm_model,
+            thinking=settings.llm_thinking,
+            reasoning_effort=settings.llm_reasoning_effort,
+            send_thinking=settings.llm_send_thinking,
+            send_reasoning_effort=settings.llm_send_reasoning_effort,
+            send_response_format=settings.llm_send_response_format,
+            strict_json_schema=settings.llm_strict_json_schema,
+            require_parameters=settings.llm_require_parameters,
+            max_tokens=settings.llm_max_tokens,
+            temperature=settings.llm_temperature,
+            timeout_seconds=settings.llm_timeout_seconds,
+            max_attempts=settings.llm_max_attempts,
+            retry_base_seconds=settings.llm_retry_base_seconds,
+            max_backoff_seconds=settings.llm_max_backoff_seconds,
+            max_retry_after_seconds=settings.llm_max_retry_after_seconds,
+            max_response_bytes=settings.llm_max_response_bytes,
+        )
+    except ProviderError as exc:
+        code = (
+            exc.code
+            if exc.code == "MODEL_PROVIDER_NOT_CONFIGURED"
+            else "MODEL_PROVIDER_NOT_CONFIGURED"
+        )
+        raise RuntimeFactoryError(code) from None
+    except Exception:
+        raise RuntimeFactoryError("MODEL_PROVIDER_NOT_CONFIGURED") from None
+    if not _provider_is_ready(provider):
+        _close_provider(provider)
+        raise RuntimeFactoryError("MODEL_PROVIDER_NOT_CONFIGURED")
+    return provider
 
 
 def _close_provider(provider: object) -> None:
