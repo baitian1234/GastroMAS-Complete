@@ -94,21 +94,21 @@
 - Create: `app/backend/gastromas_api/appointment_catalog.py`
 - Create: `app/backend/tests/test_appointment_catalog.py`
 
-- [ ] Write failing catalog integrity tests for exactly five configured department groups, four doctors per group, globally unique stable `doctor_code` values, nonempty public source URLs, and formal source department names that are not replaced by specialty labels.
-- [ ] Treat each approved doctor's exact display name, title, formal source department, public specialty summary, and source URL as ordinary contract-test data; reject missing or swapped metadata without adding a separate freeze/hash mechanism.
-- [ ] Encode the approved groups and people exactly:
+- [x] Write failing catalog integrity tests for exactly five configured department groups, four doctors per group, globally unique stable `doctor_code` values, nonempty public source URLs, and formal source department names that are not replaced by specialty labels.
+- [x] Treat each approved doctor's exact display name, title, formal source department, public specialty summary, and source URL as ordinary contract-test data; reject missing or swapped metadata without adding a separate freeze/hash mechanism.
+- [x] Encode the approved groups and people exactly:
   - 小儿外科: 刘明坤、林宇、黄文华、沈勇
   - 小儿科: 叶红、林海、王世彪、钱亨强
   - 儿童保健科: 刘秀梅、陈曦、肖子如、连大华
   - 新生儿科: 徐颖、王建云、陈涵强、杨长仪
   - 妇科: 姚宝钗、谢熙、张白雪、郑祥钦
-- [ ] Write failing tests for exact same-department filtering, deterministic explicit focus-tag aliases, overlap score ordering, stable zero-overlap ordering, 2–3 displayed specialty tags, and non-percentage match reasons.
-- [ ] Write failing matching-input tests proving `visitDirection` is the first nonempty patient-safe `possibleDirections` item, all `possibleDirections` participate in focus-tag matching, and the generic patient `action` never participates in medical matching.
-- [ ] Write failing clock-controlled tests for ISO weekday 1–7, Asia/Shanghai Sunday-to-Monday and UTC/local date boundaries, past-slot filtering, occupied-slot filtering, and a day whose configured slots are all exhausted. Assert every configured group has at least one scheduled doctor on each of the seven weekdays, and a doctor with no remaining slots is omitted instead of returned as an empty card.
-- [ ] Run `app/backend/.venv/bin/pytest -q app/backend/tests/test_appointment_catalog.py` and confirm failure.
-- [ ] Implement frozen catalog entries, explicit focus alias normalization, deterministic doctor ranking, and slot generation with injected `now` and `zoneinfo.ZoneInfo("Asia/Shanghai")`.
-- [ ] Ensure recognized departments without a catalog return an empty list and never borrow doctors from another group.
-- [ ] Run the focused tests, `git diff --check`, and commit `feat: add public appointment doctor catalog`.
+- [x] Write failing tests for exact same-department filtering, deterministic explicit focus-tag aliases, overlap score ordering, stable zero-overlap ordering, 2–3 displayed specialty tags, and non-percentage match reasons.
+- [x] Write failing matching-input tests proving `visitDirection` is the first nonempty patient-safe `possibleDirections` item, all `possibleDirections` participate in focus-tag matching, and the generic patient `action` never participates in medical matching.
+- [x] Write failing clock-controlled tests for ISO weekday 1–7, Asia/Shanghai Sunday-to-Monday and UTC/local date boundaries, past-slot filtering, occupied-slot filtering, and a day whose configured slots are all exhausted. Assert every configured group has at least one scheduled doctor on each of the seven weekdays, and a doctor with no remaining slots is omitted instead of returned as an empty card.
+- [x] Run `app/backend/.venv/bin/pytest -q app/backend/tests/test_appointment_catalog.py` and confirm failure.
+- [x] Implement frozen catalog entries, explicit focus alias normalization, deterministic doctor ranking, and slot generation with injected `now` and `zoneinfo.ZoneInfo("Asia/Shanghai")`.
+- [x] Ensure recognized departments without a catalog return an empty list and never borrow doctors from another group.
+- [x] Run the focused tests, `git diff --check`, and commit `feat: add public appointment doctor catalog`.
 
 ## Task 4: V6 appointment persistence and transaction primitives
 
