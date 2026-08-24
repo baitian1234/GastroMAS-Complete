@@ -14,7 +14,15 @@
 2. 患者完成分析后，明确看到建议就诊科室、当天可预约医生和可选时间，并能完成一次预约；
 3. 患者追问中的有选项问题统一允许多选，但不修改追问轮数、停止机制或模型状态机。
 
-需求方提供的医生资料来源为[福建省妇幼保健院小儿外科医生列表](https://www.haodf.com/hospital/686/keshi/14253/tuijian.html?type=keshi)。首版医生目录从公开资料中人工整理，不在运行时抓取第三方网页。
+需求方提供的医生资料来源为福建省妇幼保健院公开页面。首版从公开资料中人工整理五个正式科室、每科四位医生，不在运行时抓取第三方网页：
+
+- [小儿外科](https://www.haodf.com/hospital/686/keshi/14253/tuijian.html?type=keshi)；
+- [小儿科](https://www.haodf.com/hospital/686/keshi/14248/tuijian.html?type=keshi)；
+- [儿童保健科](https://www.haodf.com/hospital/686/keshi/13436/tuijian.html?type=keshi)；
+- [新生儿科](https://www.haodf.com/hospital/686/keshi/13434.html)；
+- [妇科](https://www.haodf.com/hospital/686/keshi/13713/tuijian.html?type=keshi)。
+
+公开科室索引没有提供足以建立同院正式“消化内科”医生目录的证据。因此消化、呼吸、营养、肾脏等只作为医生的公开擅长方向，不能被包装成医院正式科室。
 
 ## 2. 设计目标
 
@@ -111,7 +119,7 @@
 5. 权威 `urgency=emergency`、纵深防御命中 `departmentCode=emergency`、`departmentCode=null` 或无法映射的科室不展示普通号源，也不允许创建常规预约；
 6. 已识别的 routine 科室没有配置目录或当天无号时显示稳定空状态，不能换成其他科室医生；
 7. 预约医生与内部派单医生继续隔离，预约不能修改科室分析或内部派单；
-8. 使用固定科室结果至少验证 `pediatric_surgery`、`gastroenterology`、已识别但未配置目录的 routine 代码、`emergency` 和 `null/未映射` 五类行为。
+8. 使用固定科室结果分别验证五个已配置正式科室、已识别但未配置目录的 routine 代码、`emergency`、`null/未映射` 和多科室歧义结果。
 
 ### 5.3 独立架构
 
@@ -274,7 +282,7 @@ type DoctorCaseDetailExtension = {
 
 患者结果保留现有 `department: string | null` 展示字段，只新增规范化 `departmentCode: string | null`，不做破坏性重命名。预约 options 可以独立使用嵌套的 `department.code/name`。
 
-首版把能够明确识别的科室别名整理成一个后端共享的 canonical department resolver，使患者结果、内部派单和预约匹配对已知别名获得同一组小写代码与显示名。浏览器不解析中文：
+首版把能够明确识别的科室别名整理成一个后端共享的 canonical department resolver，使患者结果与预约匹配对已知别名获得同一组小写代码与显示名。内部派单可以复用相同的已知代码解析结果，但继续保留自己的账号科室支持范围和既有兜底；浏览器不解析中文：
 
 ```text
 系统分析中的科室名称/已知别名
@@ -282,7 +290,29 @@ type DoctorCaseDetailExtension = {
     → departmentCode + department
 ```
 
-患者结果或预约无法通过显式别名精确映射时返回 `departmentCode=null`，绝不使用模糊字符串包含关系自动跨科推荐。内部派单先使用共享 resolver；解析失败后仍保留现有 emergency/general-medicine fallback 与兼容匹配，从而不改变既有派单行为。新增或修改预约科室必须进入共享显式别名表，不能另建一份可能漂移的患者端映射。
+首版显式映射分成“已配置目录”和“已识别但暂无目录”两类：
+
+| canonical code | 精确别名 | 患者显示名 | 首版目录 |
+|---|---|---|---|
+| `pediatric_surgery` | 小儿外科、儿外科 | 小儿外科 | 有 |
+| `pediatrics` | 小儿科、儿科 | 小儿科 | 有 |
+| `child_health` | 儿童保健科 | 儿童保健科 | 有 |
+| `neonatology` | 新生儿科 | 新生儿科 | 有 |
+| `gynecology` | 妇科 | 妇科 | 有 |
+| `gastroenterology` | 消化内科、消化科、消化专科 | 消化内科 | 无 |
+| `general_surgery` | 普通外科、普外科 | 普通外科 | 无 |
+| `gastrointestinal_surgery` | 胃肠外科 | 胃肠外科 | 无 |
+| `hepatobiliary_surgery` | 肝胆外科 | 肝胆外科 | 无 |
+| `colorectal_surgery` | 肛肠外科、结直肠外科 | 肛肠外科 | 无 |
+| `emergency` | 急诊、急诊科 | 急诊科 | 禁止普通预约 |
+
+别名只允许 trim、标点统一和完整值查表；一个别名只能属于一个 code。不得用子串匹配，不得把“胃肠”自动解释为某个科室，也不得根据年龄把“消化内科”改成“小儿科”。`gastroenterology` 在获得同院正式消化科医生名单前保持空目录，绝不能拿儿科医生补位。
+
+权威 `urgency=emergency` 时必须强制输出 `departmentCode=emergency`。在权威 urgency 尚未命中时，分析中的完整值“急诊/急诊科”也可以精确映射为 `emergency`；只要任一路径命中 emergency，就优先于所有 routine code，不进入普通多科室歧义判断，也不生成普通号源。
+
+患者结果无法通过显式别名精确映射时返回 `departmentCode=null`。在没有 emergency 的前提下，同一分析若命中两个或以上不同 routine code，首版也返回 `departmentCode=null` 并视为歧义，不按列表顺序猜主科室；同一个 code 的多个合法别名不算歧义。既有 `department` 展示字段仍可保留患者安全文本，但不会因此开放预约。
+
+内部派单先使用共享 resolver；没有匹配内部医生时可以继续应用既有 `general_medicine` 兜底，但该兜底绝不能回流为患者可见科室或号源。新增或修改预约科室必须进入共享显式别名表，不能另建一份可能漂移的患者端映射。这五个预约 code 也不自动扩展内部医生注册科室；公开预约目录与内部医生账号继续隔离。
 
 ### 7.4 公开医生目录
 
@@ -310,7 +340,7 @@ type AppointmentDoctorCatalogEntry = {
 
 `weekday` 采用 ISO 8601：`1` 表示周一，`7` 表示周日；服务端统一在 `Asia/Shanghai` 时区解释，不能直接套用 JavaScript `Date.getDay()` 的 `0–6` 编号。
 
-初始 `pediatric_surgery` 目录包含：
+初始 `pediatric_surgery` 目录来自[小儿外科公开医生列表](https://www.haodf.com/hospital/686/keshi/14253/tuijian.html?type=keshi)：
 
 | 医生 | 职称 | 用于匹配的公开擅长摘要 |
 |---|---|---|
@@ -319,18 +349,43 @@ type AppointmentDoctorCatalogEntry = {
 | 黄文华 | 主治医师 | 阑尾炎、肠套叠、肠梗阻、先天性巨结肠及常见小儿外科疾病 |
 | 沈勇 | 主治医师 | 常见小儿外科、腹痛、便秘、便血、腹泻及先天性消化道疾病 |
 
-为避免预约能力事实上只覆盖小儿外科，首版同时建立 `gastroenterology` 目录。医生资料人工整理自[福建省妇幼保健院小儿科医生列表](https://www.haodf.com/hospital/686/keshi/14248/tuijian.html?type=keshi)，只选择公开资料中明确包含儿童消化或肠道方向的医生：
+`pediatrics` 目录来自[小儿科公开医生列表](https://www.haodf.com/hospital/686/keshi/14248/tuijian.html?type=keshi)，四位医生覆盖不同儿科方向，消化、呼吸和肾脏只作为组内匹配标签：
 
 | 医生 | 职称 | 用于匹配的公开擅长摘要 |
 |---|---|---|
 | 叶红 | 副主任医师 | 小儿消化系统疾病、胃炎、腹泻 |
-| 林水琛 | 副主任医师 | 小儿肠道疾病、腹泻 |
-| 李国凯 | 副主任医师 | 儿童常见感染、呼吸、消化、过敏与营养相关疾病 |
-| 曾苓 | 副主任医师 | 儿科常见病，重点包括呼吸道与消化道疾病 |
+| 林海 | 主任医师 | 儿童危重病识别、心血管及儿科疑难病，包括迁延性腹泻与营养不良 |
+| 王世彪 | 主任医师、副教授 | 小儿呼吸道疾病、肺炎与哮喘 |
+| 钱亨强 | 主任医师、副教授 | 小儿肾脏、泌尿系统感染、浮肿与遗尿 |
 
-这组目录使用产品路由代码 `gastroenterology`，患者卡片科室显示为“儿科（消化方向）”；公开来源中的正式科室仍记录为“儿科”，不能改写成医院实际不存在的独立科室名称。
+`child_health` 目录来自[儿童保健科公开医生列表](https://www.haodf.com/hospital/686/keshi/13436/tuijian.html?type=keshi)，只用于模型明确给出的儿童保健、营养、喂养或生长发育方向，不能承接急腹症：
 
-这两组是首版明确支持预约的 routine 产品路由代码。`emergency` 永不进入预约；`general_surgery`、`general_medicine` 或未来新代码在没有经过公开资料核对并配置对应医生组前，返回稳定的“该科室今日暂无可预约医生”，不能复用上述任一组医生冒充对应号源。
+| 医生 | 职称 | 用于匹配的公开擅长摘要 |
+|---|---|---|
+| 刘秀梅 | 副主任医师、副教授 | 儿童营养性疾病、体格发育、喂养困难及发育行为问题 |
+| 陈曦 | 主任医师 | 营养喂养、营养不良、肥胖与生长发育 |
+| 肖子如 | 副主任医师 | 婴幼儿营养性疾病、生长发育异常筛查及儿科常见病 |
+| 连大华 | 副主任医师 | 儿童保健、儿童营养及营养性疑难病症 |
+
+`neonatology` 目录来自[新生儿科公开页面](https://www.haodf.com/hospital/686/keshi/13434.html)，只有模型明确给出新生儿科时才显示，前端和预约服务不得仅凭年龄自行改科：
+
+| 医生 | 职称 | 用于匹配的公开擅长摘要 |
+|---|---|---|
+| 徐颖 | 副主任医师 | 新生儿黄疸、牛奶蛋白过敏、胃食管反流、腹泻、肠炎、血便及营养保健 |
+| 王建云 | 主任医师 | 儿科常见病、新生儿黄疸、感染及新生儿脑病 |
+| 陈涵强 | 主任医师、教授 | 新生儿复杂疑难病、危重症、感染和呼吸衰竭 |
+| 杨长仪 | 主任医师、副教授 | 新生儿呼吸衰竭、早产儿与低出生体重儿并发症、感染 |
+
+`gynecology` 目录来自[妇科公开医生列表](https://www.haodf.com/hospital/686/keshi/13713/tuijian.html?type=keshi)，只有合作者结果明确给出妇科/盆腔方向时才显示，不能作为女性腹痛的默认兜底：
+
+| 医生 | 职称 | 用于匹配的公开擅长摘要 |
+|---|---|---|
+| 姚宝钗 | 主任医师、教授 | 子宫内膜异位症、子宫肌瘤、卵巢肿瘤及不孕症 |
+| 谢熙 | 主任医师 | 妇科微创、良性肿瘤、子宫内膜异位症及不孕不育 |
+| 张白雪 | 主任医师 | 妇科常见病、疑难病及难治性子宫内膜异位症 |
+| 郑祥钦 | 主任医师 | 妇科肿瘤、子宫内膜异位症、生殖道出血、炎症及盆底疾病 |
+
+以上五组是首版有预约目录的正式科室，共二十位医生。`gastroenterology`、`general_surgery`、`gastrointestinal_surgery`、`hepatobiliary_surgery`、`colorectal_surgery` 等已识别 routine code 在没有同院正式目录时返回稳定的“该科室今日暂无可预约医生”，不能复用上述任一组医生冒充对应号源。`emergency` 永不进入普通预约；内部 `general_medicine` fallback 不成为患者目录。
 
 医生卡片展示 2–3 个与当前病例最相关的擅长标签，完整 `bio` 可截断展示。公开资料中的评分、票数、平台问诊价格和“是否开通预约”不进入本系统目录。
 
@@ -342,13 +397,13 @@ type AppointmentDoctorCatalogEntry = {
 
 首版采用确定性匹配，不引入另一个模型：
 
-1. 只保留产品路由 `departmentCode` 与建议科室代码完全一致的医生组；公开来源中的正式科室名称仍原样保留，不能反向伪造成医院正式科室；
+1. 只保留公开正式科室 `departmentCode` 与建议科室代码完全一致的医生组；目录中的 `departmentName` 与 `sourceDepartmentName` 均按公开正式科室记录，不能用擅长方向伪造科室；
 2. `visitDirection` 固定取现有 `possibleDirections` 中第一个非空患者安全文本，没有则为 `null`；全部 `possibleDirections` 共同参与匹配，现有通用 `action` 不参与医学标签匹配；
 3. 使用显式、可测试的标签别名表把方向文本规范为 `focusTags`，只允许去空白、统一标点和已列出的完整别名映射，例如“急性阑尾炎（待排除）”映射为“阑尾炎”，不做任意子串猜测；
 4. 规范标签与医生 `focusTags` 重叠越多，医生越靠前；
 5. 分数相同时按目录中的稳定顺序排序；
 6. 有重叠时生成基于命中标签的简短理由，例如“擅长小儿胃肠外科及阑尾炎相关诊疗”；
-7. 零重叠不隐藏同一路由组医生，仍按稳定目录顺序展示其 2–3 个普通擅长标签，理由使用固定模板“可接诊{departmentName}常见疾病”；
+7. 零重叠不隐藏同一正式科室目录中的医生，仍按稳定目录顺序展示其 2–3 个普通擅长标签，理由使用固定模板“可接诊{departmentName}常见疾病”；
 8. 不显示虚构的匹配百分比。
 
 首版不启用 `relatedDepartmentCodes` 或自动跨科扩展。新增科室只能显式增加 canonical code、公开医生目录、来源链接和合同测试；病例结果未命中该代码时，该组医生不可见。
@@ -513,7 +568,7 @@ GET 使用现有患者只读认证依赖；GET 与 POST 都额外要求 `princip
 2. 如果该病例已有相同医生和时间的预约，返回现有预约；
 3. 如果该病例已有不同预约，返回 `APPOINTMENT_ALREADY_CONFIRMED`；
 4. 仅在没有已有预约时，校验病例分析已完成、权威 `urgency` 非急症、`departmentCode` 也未命中急症防御且存在可映射 routine 科室；
-5. 校验医生的产品路由代码与该科室完全一致，并存在于当前目录；
+5. 校验医生的正式科室代码与该科室完全一致，并存在于当前目录；
 6. 校验提交时间是该医生当天实际生成的时段，且尚未过去；
 7. 插入预约并写入既有非临床审计事件；
 8. 唯一时段冲突转换为 `APPOINTMENT_SLOT_UNAVAILABLE`；
@@ -638,6 +693,9 @@ GET 使用现有患者只读认证依赖；GET 与 POST 都额外要求 `princip
 - 对没有已有预约且未完成分析、权威 `urgency=emergency`、`departmentCode=emergency` 或 `departmentCode=null/无法映射` 的病例直接请求 options GET，稳定返回 `APPOINTMENT_NOT_AVAILABLE`；
 - `urgency=emergency` 即使携带 routine `departmentCode` 也不能请求或创建普通预约；非急症但 `departmentCode=emergency` 同样被纵深防御拒绝；
 - ISO weekday 按 `1=周一`、`7=周日` 解释，覆盖上海时区周日到周一边界及 UTC/本地日期跨日换算；
+- 五个已配置正式科室分别只返回自己的四位医生，任意跨科 `doctorCode` 都拒绝；
+- 已识别无目录科室返回 200 和空 `doctors`，多科室歧义返回不可预约，内部 `general_medicine` fallback 不得出现在患者响应；
+- canonical alias 使用表驱动测试覆盖全部完整别名、同 code 多别名、允许的空白/标点归一化和相似但未登记的 near-miss；
 - 恶意医生代码、跨科医生、过去时间、非目录时段和急症病例全部拒绝；
 - 预约创建不改变 assignment、`claimed_by`、负载或再平衡字段。
 - assignment 兼容 API 可继续工作，但患者结果页不再调用它。
@@ -671,7 +729,7 @@ GET 使用现有患者只读认证依赖；GET 与 POST 都额外要求 `princip
 - 结果摘要先于预约模块；
 - 已配置目录且有剩余号源的明确科室能显示医生卡片、擅长标签、匹配理由和当天时段；
 - `department` 旧展示字段保持兼容，新增 `departmentCode` 使用现有小写 canonical code；
-- `visitDirection` 取第一个患者安全方向，显式标签别名可命中，零重叠时仍稳定显示同一路由组医生；
+- `visitDirection` 取第一个患者安全方向，显式标签别名可命中，零重叠时仍稳定显示同一正式科室医生；
 - 急症的 options GET 只用于恢复已有预约；没有已有预约时返回不可预约，任何情况下都不返回普通医生号源；
 - 没有已有预约且无科室代码时不显示空预约模块；已有预约时只恢复预约摘要，不返回医生号源；
 - 当天无剩余号源时显示“今日暂无可预约医生”；
@@ -698,9 +756,17 @@ GET 使用现有患者只读认证依赖；GET 与 POST 都额外要求 `princip
 
 | 固定病例结果 | 我方必须产生的行为 |
 |---|---|
-| `departmentCode=pediatric_surgery` | 只返回/显示小儿外科目录，不包含消化方向目录 |
-| `departmentCode=gastroenterology` | 只返回/显示消化方向目录，不包含小儿外科目录 |
-| 已识别但未配置目录的 routine code | GET 返回 200 和空 `doctors`，显示该科室暂无可预约医生，不跨科回退 |
+| `departmentCode=pediatric_surgery` | 只返回/显示小儿外科四位医生 |
+| `departmentCode=pediatrics` | 只返回/显示小儿科四位医生；消化、呼吸、肾脏仅参与组内排序 |
+| `departmentCode=child_health` | 只返回/显示儿童保健科四位医生，不承接急腹症兜底 |
+| `departmentCode=neonatology` | 只返回/显示新生儿科四位医生，页面不根据年龄自行改科 |
+| `departmentCode=gynecology` | 只返回/显示妇科四位医生，页面不根据性别或腹痛自行改科 |
+| `gastroenterology`、`general_surgery`、`gastrointestinal_surgery`、`hepatobiliary_surgery` 或 `colorectal_surgery` | GET 返回 200 和空 `doctors`，显示该正式科室暂无可预约医生，不跨科回退 |
+| “小儿外科/儿外科”“小儿科/儿科”等同 code 别名 | 精确映射为同一个 canonical code，返回同一目录 |
+| “消化内科”与“小儿科”、“胃肠外科”与“普通外科” | 分别保持不同 code；前者无目录时不得显示后者医生 |
+| “急诊/急诊科”或权威 `urgency=emergency` | 强制 `departmentCode=emergency`；即使同时出现 routine code 也不进入歧义判断，不提供新普通预约 |
+| 同一分析命中两个不同 routine code | `departmentCode=null`，不按结果顺序猜测，不提供新预约 |
+| 内部派单使用 `general_medicine` fallback | 患者结果和预约响应均不得显示该内部 fallback 或其医生 |
 | `urgency=emergency`，即使科室代码是 routine | GET 仅可恢复已有预约且 `doctors=[]`；没有已有预约时 GET 拒绝，POST 不得新建常规预约 |
 | 非急症但 `departmentCode=emergency` | 作为纵深防御，GET 仅可恢复已有预约且 `doctors=[]`；没有已有预约时 GET 拒绝，POST 不得新建常规预约 |
 | `departmentCode=null` 或分析无法映射，且没有已有预约 | 前端不展示预约模块，直接调用后端固定返回不可预约 |
@@ -717,7 +783,7 @@ GET 使用现有患者只读认证依赖；GET 与 POST 都额外要求 `princip
 2. 医生登录 → 打开内部已分配病例 → 查看电子病历 → 开始接诊 → 自动保存 → 完成 → 修订；
 3. 患者预约医生 A、内部派单给医生 B 时，患者结果与预约页面只展示 A；
 4. 急症病例只显示既有紧急处理提示，不出现常规预约；
-5. 分别用固定 `pediatric_surgery` 与 `gastroenterology` 结果走完预约，确认目录不串科；
+5. 分别用五个已配置正式科室的固定结果走完目录展示与预约，确认二十位医生只出现在各自科室；
 6. 桌面与窄屏下病历表格、医生卡片和操作按钮可读可用；
 7. 使用患者、医生测试账号分别走查所有涉及页面，并检查浏览器控制台和网络错误；
 8. 在目标 KG、索引和模型环境完成一次双方联合多主诉验收，并按“医学分科归合作者、科室消费归我方”定位问题。
@@ -726,7 +792,7 @@ GET 使用现有患者只读认证依赖；GET 与 POST 都额外要求 `princip
 
 书面规格批准后，再编写逐步实施计划。建议实施顺序：
 
-1. 先补科室消费合同矩阵、严格 DTO、结果投影、V6 迁移，以及小儿外科/消化方向两组只读医生目录；
+1. 先补科室消费合同矩阵、严格 DTO、结果投影、V6 迁移，以及五个正式科室、二十位医生的只读目录；
 2. 扩展医生详情并完成统一电子病历正文；
 3. 实现预约 repository/service/API 与患者结果页；
 4. 等合作者追问链路合并稳定后，做局部多选改造；
@@ -750,7 +816,7 @@ GET 使用现有患者只读认证依赖；GET 与 POST 都额外要求 `princip
 - 病历包含姓名、年龄、性别、主诉、现病史、问诊记录、系统拟诊和建议诊疗项目；
 - 三种病例状态结构一致，系统拟诊和医生最终结论清晰分离；
 - 患者结果明确给出具体科室，并在非急症、可映射、已配置目录且有剩余号源时展示当天可预约医生；没有剩余号源时显示稳定空状态；
-- `pediatric_surgery` 与 `gastroenterology` 分别只展示自己的目录，已识别但未配置的科室显示空状态，任何情况都不自动回退到小儿外科；
+- `pediatric_surgery`、`pediatrics`、`child_health`、`neonatology` 与 `gynecology` 分别只展示自己的四位医生；已识别但未配置的科室显示空状态，任何情况都不跨科回退；
 - 患者可以完成一次持久化预约，刷新后仍能恢复；
 - 预约医生与内部派单医生完全隔离，患者结果与预约页面不展示内部医生；
 - 所有有选项追问均允许多选，动态选项数量、自由文本和语音不受影响；
