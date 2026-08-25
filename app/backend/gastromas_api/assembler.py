@@ -97,13 +97,28 @@ class ProjectionAssembler:
     ) -> PatientCaseView:
         """Build the fixed patient case view after exact case authorization."""
 
-        self._authorize_patient_case(principal, case_id)
         with self.repository.read_snapshot() as connection:
-            case = self.repository.get_case(case_id, connection=connection)
-            if case is None:
-                raise AuthError("RESOURCE_NOT_FOUND")
-            source, analysis, safety = self._case_source(case, connection)
-            return to_patient_view(source, analysis, safety)
+            return self.build_patient_case_in_snapshot(
+                case_id, principal, connection=connection,
+            )
+
+    def build_patient_case_in_snapshot(
+        self,
+        case_id: str,
+        principal: PatientPrincipal,
+        *,
+        connection: sqlite3.Connection,
+    ) -> PatientCaseView:
+        """Build the same patient-safe view inside the caller's DB snapshot."""
+
+        self._authorize_patient_case(
+            principal, case_id, connection=connection,
+        )
+        case = self.repository.get_case(case_id, connection=connection)
+        if case is None:
+            raise AuthError("RESOURCE_NOT_FOUND")
+        source, analysis, safety = self._case_source(case, connection)
+        return to_patient_view(source, analysis, safety)
 
     def build_patient_job(
         self,
@@ -186,13 +201,17 @@ class ProjectionAssembler:
         self,
         principal: PatientPrincipal,
         case_id: str,
+        *,
+        connection: sqlite3.Connection | None = None,
     ) -> None:
         if not isinstance(principal, PatientPrincipal):
             raise AuthError("RESOURCE_NOT_FOUND")
         if principal.account_id is None:
             authorize_patient_case(principal, case_id)
             return
-        if not self.repository.patient_owns_case(principal.account_id, case_id):
+        if not self.repository.patient_owns_case(
+            principal.account_id, case_id, connection=connection,
+        ):
             raise AuthError("RESOURCE_NOT_FOUND")
 
     def build_doctor_queue(

@@ -145,23 +145,23 @@
 - Modify: `app/backend/tests/test_api_patient.py`
 - Modify: `app/backend/tests/test_api_idempotency.py`
 
-- [ ] Write failing service tests for formal-patient ownership, existing-appointment-first recovery, incomplete analysis, clinician review, authoritative emergency, emergency code defense, unmapped/ambiguous route, recognized empty catalog, cross-department doctor, past/non-catalog slot, and occupied slot.
-- [ ] Write failing idempotency tests for:
+- [x] Write failing service tests for formal-patient ownership, existing-appointment-first recovery, incomplete analysis, clinician review, authoritative emergency, emergency code defense, unmapped/ambiguous route, recognized empty catalog, cross-department doctor, past/non-catalog slot, and occupied slot.
+- [x] Write failing idempotency tests for:
   - first creation returns `201`;
   - replay with the same key and payload returns the same record and preserves `201`;
   - a new key with the same intent returns the existing record with `200`;
   - a reused key with different payload returns `IDEMPOTENCY_CONFLICT`;
   - a different intent after booking returns `APPOINTMENT_ALREADY_CONFIRMED`.
-- [ ] Write failing concurrency tests with separate repository connections: two patients racing for one slot produce one success; one case racing for two slots produces one persisted booking; assignment, `claimed_by`, internal load/capacity, and `last_assigned_at` remain byte-for-byte unchanged.
-- [ ] Write failing HTTP tests for `GET /api/v1/patient/cases/{caseId}/appointment-options` and `POST /api/v1/patient/cases/{caseId}/appointment`, strict DTOs, Cookie+CSRF, Mini bearer, legacy-session denial, cross-patient uniform 404, and safe fixed problem bodies.
-- [ ] Assert appointment responses exclude internal account ids, phone numbers, verification, capacity, load, assignment, and internal doctor names.
-- [ ] Run the new focused tests and confirm expected missing-service/route failures.
-- [ ] Implement `AppointmentService` with an injected clock, existing authorization helpers, canonical department resolver, catalog matcher, and repository transaction primitive.
-- [ ] Add strict Pydantic request/response models. Historical appointments return persisted snapshots and `doctors=[]` even if the current analysis later becomes emergency, review-required, or unmapped.
-- [ ] Add fixed problems: `APPOINTMENT_NOT_AVAILABLE`, `APPOINTMENT_ALREADY_CONFIRMED`, and `APPOINTMENT_SLOT_UNAVAILABLE`.
-- [ ] Inject the service into `ApplicationContext`; do not add a production test route or bypass auth/CSRF.
-- [ ] Implement dynamic POST status selection (`201`/`200`) while preserving replay semantics.
-- [ ] Run `app/backend/.venv/bin/pytest -q app/backend/tests/test_appointment_service.py app/backend/tests/test_api_appointments.py app/backend/tests/test_problems.py app/backend/tests/test_api_patient.py app/backend/tests/test_api_idempotency.py` and confirm green.
+- [x] Write failing concurrency tests with separate repository connections: two patients racing for one slot produce one success; one case racing for two slots produces one persisted booking; assignment, `claimed_by`, internal load/capacity, and `last_assigned_at` remain byte-for-byte unchanged.
+- [x] Write failing HTTP tests for `GET /api/v1/patient/cases/{caseId}/appointment-options` and `POST /api/v1/patient/cases/{caseId}/appointment`, strict DTOs, Cookie+CSRF, Mini bearer, legacy-session denial, cross-patient uniform 404, and safe fixed problem bodies.
+- [x] Assert appointment responses exclude internal account ids, phone numbers, verification, capacity, load, assignment, and internal doctor names.
+- [x] Run the new focused tests and confirm expected missing-service/route failures.
+- [x] Implement `AppointmentService` with an injected clock, the patient-safe projection, canonical department resolver, catalog matcher, and repository transaction primitive.
+- [x] Add strict Pydantic request/response models. Historical appointments return persisted snapshots and `doctors=[]` even if the current analysis later becomes emergency, review-required, or unmapped.
+- [x] Add fixed problems: `APPOINTMENT_NOT_AVAILABLE`, `APPOINTMENT_ALREADY_CONFIRMED`, and `APPOINTMENT_SLOT_UNAVAILABLE`.
+- [x] Inject the service into `ApplicationContext`; do not add a production test route or bypass auth/CSRF.
+- [x] Implement dynamic POST status selection (`201`/`200`) while preserving replay semantics.
+- [x] Run the prescribed tests: 74 passed; 19 setup errors are exclusively the documented intentionally unshipped `app/backend/data/kg` artifact. The no-KG focused set is 130 passed.
 - [ ] Run `git diff --check` and commit `feat: expose secure patient appointment api`.
 
 ## Task 6: Authorized doctor detail expansion

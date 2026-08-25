@@ -331,7 +331,10 @@ class PatientAppointmentIdempotencyRecord(PersistedTextRecord):
         pattern=r"^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$",
     )
     payload_hash: str = Field(pattern=r"^[0-9a-f]{64}$")
-    response_type: Literal["patient_appointment"]
+    response_type: Literal[
+        "patient_appointment_created",
+        "patient_appointment_existing",
+    ]
     appointment_id: str
     response_revision: Literal[0]
     created_at: datetime
@@ -3268,6 +3271,10 @@ class Repository:
         idempotency_key: str,
         payload_hash: str,
         appointment_id: str,
+        response_type: Literal[
+            "patient_appointment_created",
+            "patient_appointment_existing",
+        ],
         created_at: datetime,
         expires_at: datetime,
         connection: sqlite3.Connection,
@@ -3277,7 +3284,7 @@ class Repository:
             case_id=case_id,
             idempotency_key=idempotency_key,
             payload_hash=payload_hash,
-            response_type="patient_appointment",
+            response_type=response_type,
             appointment_id=appointment_id,
             response_revision=0,
             created_at=created_at,

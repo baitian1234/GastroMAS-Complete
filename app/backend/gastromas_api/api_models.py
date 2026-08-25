@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Annotated, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
@@ -407,6 +407,94 @@ class PasswordChangeRequest(ApiRequestContract):
 
 class PatientCaseListView(ApiResponseContract):
     items: list[PatientCaseView] = Field(default_factory=list, max_length=500)
+
+
+class CreateAppointmentRequest(ApiRequestContract):
+    doctor_code: str = Field(
+        min_length=1,
+        max_length=200,
+        pattern=r"^[a-z0-9][a-z0-9-]{0,199}$",
+    )
+    starts_at: datetime
+
+    @field_validator("starts_at", mode="before")
+    @classmethod
+    def parse_iso_starts_at(cls, value: object) -> object:
+        if isinstance(value, datetime):
+            return value
+        if type(value) is not str:
+            raise ValueError("startsAt must be an ISO 8601 string")
+        try:
+            return datetime.fromisoformat(value.replace("Z", "+00:00"))
+        except ValueError:
+            raise ValueError("startsAt must be an ISO 8601 string") from None
+
+    @field_validator("starts_at")
+    @classmethod
+    def normalize_starts_at(cls, value: datetime) -> datetime:
+        if value.tzinfo is None or value.utcoffset() is None:
+            raise ValueError("startsAt must be timezone-aware")
+        return value.astimezone(UTC)
+
+
+class AppointmentDepartmentView(ApiResponseContract):
+    code: str = Field(min_length=1, max_length=120)
+    name: str = Field(min_length=1, max_length=120)
+
+
+class AppointmentSlotView(ApiResponseContract):
+    starts_at: datetime
+    ends_at: datetime
+    display_time: str = Field(pattern=r"^(?:[01]\d|2[0-3]):[0-5]\d$")
+
+    @field_validator("starts_at", "ends_at")
+    @classmethod
+    def normalize_slot_time(cls, value: datetime) -> datetime:
+        if value.tzinfo is None or value.utcoffset() is None:
+            raise ValueError("appointment slot timestamp must be timezone-aware")
+        return value.astimezone(UTC)
+
+
+class AppointmentDoctorView(ApiResponseContract):
+    doctor_code: str = Field(min_length=1, max_length=200)
+    display_name: str = Field(min_length=1, max_length=120)
+    title: str = Field(min_length=1, max_length=120)
+    department_name: str = Field(min_length=1, max_length=120)
+    bio: str = Field(min_length=1, max_length=2_000)
+    specialty_tags: list[str] = Field(min_length=1, max_length=3)
+    match_reason: str = Field(min_length=1, max_length=500)
+    source_url: str = Field(min_length=1, max_length=2_000)
+    slots: list[AppointmentSlotView] = Field(min_length=1, max_length=64)
+
+
+class AppointmentView(ApiResponseContract):
+    id: str
+    case_id: str
+    doctor_code: str = Field(min_length=1, max_length=200)
+    doctor_name: str = Field(min_length=1, max_length=120)
+    department_code: str = Field(min_length=1, max_length=120)
+    department_name: str = Field(min_length=1, max_length=120)
+    starts_at: datetime
+    ends_at: datetime
+    created_at: datetime
+    timezone: Literal["Asia/Shanghai"] = "Asia/Shanghai"
+
+    @field_validator("starts_at", "ends_at", "created_at")
+    @classmethod
+    def normalize_appointment_time(cls, value: datetime) -> datetime:
+        if value.tzinfo is None or value.utcoffset() is None:
+            raise ValueError("appointment timestamp must be timezone-aware")
+        return value.astimezone(UTC)
+
+
+class AppointmentOptionsView(ApiResponseContract):
+    case_id: str
+    date: date
+    timezone: Literal["Asia/Shanghai"] = "Asia/Shanghai"
+    department: AppointmentDepartmentView
+    visit_direction: str | None = Field(default=None, max_length=300)
+    doctors: list[AppointmentDoctorView] = Field(default_factory=list, max_length=20)
+    appointment: AppointmentView | None = None
 
 
 class CaseAssignmentView(ApiResponseContract):

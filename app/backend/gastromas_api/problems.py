@@ -38,6 +38,11 @@ PROBLEM_SPECS = MappingProxyType({
     "IDEMPOTENCY_CONFLICT": ProblemSpec(409, "幂等键与本次请求不一致。"),
     "INVALID_STATE_TRANSITION": ProblemSpec(409, "当前状态不允许此操作。"),
     "CASE_ALREADY_CLAIMED": ProblemSpec(409, "该病例已由其他医生接诊。"),
+    "APPOINTMENT_NOT_AVAILABLE": ProblemSpec(409, "当前病例暂不可预约。"),
+    "APPOINTMENT_ALREADY_CONFIRMED": ProblemSpec(409, "该病例已确认预约。"),
+    "APPOINTMENT_SLOT_UNAVAILABLE": ProblemSpec(
+        409, "该时段已不可预约，请选择其他时间。"
+    ),
     "REQUEST_TIMEOUT": ProblemSpec(408, "请求超时，请检查网络后重试。", True),
     "PRECONDITION_FAILED": ProblemSpec(412, "请求条件已失效，请刷新后重试。"),
     "PAYLOAD_TOO_LARGE": ProblemSpec(413, "请求内容过大。"),

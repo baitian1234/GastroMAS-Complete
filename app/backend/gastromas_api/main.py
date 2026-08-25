@@ -40,6 +40,7 @@ from .api_models import (
     ClarificationAnswerView,
     ClarificationExchangeView,
     CreatePatientCaseRequest,
+    CreateAppointmentRequest,
     CreateFeedbackRequest,
     CreateRevisionRequest,
     CriticalAssessmentView,
@@ -60,6 +61,8 @@ from .api_models import (
     MiniDoctorIdentityView,
     MiniPatientCaseCreatedView,
     PatientCaseListView,
+    AppointmentOptionsView,
+    AppointmentView,
     PatientIntakeRequest,
     PatientMedicalRecordView,
     PatientProfileView,
@@ -82,6 +85,7 @@ from .api_models import (
     WorkerHealthView,
 )
 from .assembler import DoctorQueueUrgency, ProjectionAssembler
+from .appointments import AppointmentService
 from .auth import (
     AuthError,
     AuthService,
@@ -252,6 +256,7 @@ class ApplicationContext:
     case_service: CaseService | None = None
     auth_service: AuthService | None = None
     assembler: ProjectionAssembler | None = None
+    appointment_service: AppointmentService | None = None
     runtime_bundle: RuntimeBundle | None = None
     critical_agent: CriticalAgent | None = None
     worker: AnalysisWorker | None = None
@@ -333,6 +338,10 @@ def _startup(
         context.assembler = ProjectionAssembler(
             context.repository,
             questionnaire_required=settings.questionnaire_required,
+        )
+        context.appointment_service = AppointmentService(
+            context.repository,
+            projection_assembler=context.assembler,
         )
     except (RepositoryDataError, sqlite3.Error, OSError):
         context.startup_error = "DATABASE_UNAVAILABLE"
@@ -861,6 +870,7 @@ def create_app(
                 context.runtime_bundle = None
                 context.auth_service = None
                 context.assembler = None
+                context.appointment_service = None
                 context.case_service = None
                 context.repository = None
                 context.speech_provider = None
@@ -1268,6 +1278,50 @@ def create_app(
             department_code=assignment.department_code,
             assigned_at=assignment.assigned_at,
         )
+
+    @app.get(
+        "/api/v1/patient/cases/{case_id}/appointment-options",
+        response_model=AppointmentOptionsView,
+        response_model_exclude_none=False,
+    )
+    async def get_patient_appointment_options(
+        case_id: str,
+        request: Request,
+        principal: PatientPrincipal = Depends(_patient_read),
+    ) -> AppointmentOptionsView:
+        context: ApplicationContext = request.app.state.context
+        if context.appointment_service is None:
+            raise ProblemException(context.startup_error or "DATABASE_UNAVAILABLE")
+        return context.appointment_service.get_options(case_id, principal)
+
+    @app.post(
+        "/api/v1/patient/cases/{case_id}/appointment",
+        status_code=status.HTTP_201_CREATED,
+        response_model=AppointmentView,
+    )
+    async def create_patient_appointment(
+        case_id: str,
+        payload: CreateAppointmentRequest,
+        request: Request,
+        response: Response,
+        principal: PatientPrincipal = Depends(_patient_session_mutation),
+        idempotency_key: str | None = Header(
+            default=None,
+            alias="Idempotency-Key",
+        ),
+    ) -> AppointmentView:
+        context: ApplicationContext = request.app.state.context
+        if context.appointment_service is None:
+            raise ProblemException(context.startup_error or "DATABASE_UNAVAILABLE")
+        result = context.appointment_service.create_appointment(
+            case_id,
+            principal,
+            doctor_code=payload.doctor_code,
+            starts_at=payload.starts_at,
+            idempotency_key=require_idempotency_key(idempotency_key),
+        )
+        response.status_code = result.http_status
+        return result.appointment
 
     @app.post(
         "/api/v1/patient/cases",

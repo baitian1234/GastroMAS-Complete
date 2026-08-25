@@ -375,6 +375,7 @@ def test_appointment_audit_and_idempotency_rollback_in_one_immediate_transaction
                 idempotency_key="appointment-key-0001",
                 payload_hash="a" * 64,
                 appointment_id=appointment.id,
+                response_type="patient_appointment_created",
                 created_at=created_at,
                 expires_at=created_at + timedelta(hours=24),
                 connection=connection,
@@ -409,6 +410,7 @@ def test_appointment_idempotency_round_trips_and_expires_without_new_table(
             idempotency_key="appointment-key-0002",
             payload_hash="b" * 64,
             appointment_id=appointment.id,
+            response_type="patient_appointment_created",
             created_at=created_at,
             expires_at=created_at + timedelta(hours=24),
             connection=connection,
@@ -422,7 +424,7 @@ def test_appointment_idempotency_round_trips_and_expires_without_new_table(
         )
 
     assert replay == stored
-    assert replay.response_type == "patient_appointment"
+    assert replay.response_type == "patient_appointment_created"
     assert replay.response_revision == 0
     assert replay.appointment_id == appointment.id
 
@@ -444,7 +446,7 @@ def test_appointment_idempotency_round_trips_and_expires_without_new_table(
     ("column", "polluted_value"),
     [
         ("payload_hash", f" {'c' * 64} "),
-        ("response_type", " patient_appointment "),
+        ("response_type", " patient_appointment_created "),
     ],
 )
 def test_appointment_idempotency_rejects_whitespace_polluted_persisted_tokens(
@@ -467,6 +469,7 @@ def test_appointment_idempotency_rejects_whitespace_polluted_persisted_tokens(
             idempotency_key=key,
             payload_hash="c" * 64,
             appointment_id=appointment.id,
+            response_type="patient_appointment_created",
             created_at=created_at,
             expires_at=created_at + timedelta(hours=24),
             connection=connection,
