@@ -14,7 +14,7 @@ test('locked viewport has no horizontal overflow and keeps its main action visib
     }
   } else {
     await createPatientResultFromComplaint(page, '孩子反复腹痛伴恶心', '响应式患者')
-    await expect(page.getByRole('heading', { name: '今天可选择的医生' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: '推荐预约医生名单' })).toBeVisible()
     await expect(page.getByRole('button', { name: '重新导诊' })).toBeVisible()
   }
 

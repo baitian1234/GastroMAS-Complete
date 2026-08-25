@@ -251,7 +251,7 @@ def test_runtime_catalog_mirrors_every_public_membership() -> None:
 def test_doctor_without_public_specialty_is_kept_without_invention() -> None:
     entry = next(item for item in APPOINTMENT_DOCTOR_CATALOG if not item.specialties)
     assert entry.focus_tags == ()
-    assert entry.bio == "公开资料暂未列出个人擅长"
+    assert entry.bio == "公开主页暂未列出个人擅长"
 ```
 
 Add representative ranking tests for at least five clinical departments. Each test must select a real public specialty phrase from that department and assert that the matching doctor ranks before non-overlapping doctors. Preserve tests for timezone-aware inputs, three Shanghai calendar days, occupied-slot removal, deterministic order, and invalid slot rules.
@@ -280,7 +280,7 @@ AppointmentDoctorCatalogEntry(
     source_department_name=department.name,
     specialties=extract_public_specialty_tags(doctor.specialty),
     focus_tags=extract_public_specialty_tags(doctor.specialty),
-    bio=doctor.specialty or "公开资料暂未列出个人擅长",
+    bio=doctor.specialty or "公开主页暂未列出个人擅长",
     source_url=doctor.profile_url,
     weekly_slot_rules=deterministic_slot_rules(department_index, doctor_index),
 )

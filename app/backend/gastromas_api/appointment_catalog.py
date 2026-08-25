@@ -147,33 +147,116 @@ _SLOT_PATTERNS = (
     ("09:30", "13:50", "16:30"),
 )
 
-# Terms copied verbatim from the three reviewed public specialty descriptions.
-_PUBLIC_FOCUS_TERMS = (
-    "先天性巨结肠",
-    "胆道闭锁",
-    "腹腔镜阑尾切除术",
-    "肛门闭锁",
-    "新生儿外科",
-    "小儿腹部外科疾病",
-    "各类消化道畸形",
-    "小儿鞘膜积液",
-    "腹股沟斜疝",
-    "隐睾",
-    "儿童遗尿症",
+# Short tags copied verbatim from the reviewed public specialty descriptions.
+_PUBLIC_FOCUS_TERMS_BY_DEPARTMENT: Mapping[str, tuple[str, ...]] = MappingProxyType(
+    {
+        "pediatric_general_surgery": (
+            "先天性巨结肠", "胆道闭锁", "腹腔镜阑尾切除术", "阑尾炎",
+            "肛门闭锁", "腹股沟斜疝", "小儿疝气", "鞘膜积液", "包茎",
+            "隐睾", "肠套叠", "肠梗阻", "便秘", "腹痛", "血管瘤",
+            "淋巴管瘤", "肾积水", "尿道下裂", "漏斗胸", "肺囊腺瘤",
+            "新生儿外科", "小儿肿瘤",
+        ),
+        "pediatrics": (
+            "炎症性肠病", "幽门螺杆菌感染", "消化性溃疡", "胃食管反流",
+            "牛奶蛋白过敏", "功能性胃肠病", "喂养困难", "儿童营养",
+            "免疫缺陷病", "湿疹", "肺炎", "呼吸道感染", "乳糖不耐受",
+            "胆汁淤积症", "肝功能异常", "儿童支气管镜检查",
+        ),
+        "developmental_behavioral_pediatrics": (
+            "语言发育迟缓", "注意缺陷多动障碍", "孤独症谱系障碍", "抽动症",
+            "多动症", "生长迟缓", "睡眠问题", "喂养困难",
+        ),
+        "heart_center": (
+            "先天性心脏病", "心律失常", "室间隔缺损", "房间隔缺损",
+            "肺动脉吊带", "气管狭窄", "房室传导阻滞",
+        ),
+        "pediatric_urology": (
+            "尿频", "遗尿", "神经源性膀胱", "肾结石", "肾积水", "尿道下裂",
+            "隐睾", "鞘膜积液", "腹股沟斜疝", "包茎", "尿路感染",
+        ),
+        "neurosurgery": (
+            "颅脑外伤", "脑积水", "蛛网膜囊肿", "脊柱裂", "狭颅症",
+            "脑肿瘤", "脑出血", "脊髓栓系",
+        ),
+        "dermatology": (
+            "湿疹", "特应性皮炎", "荨麻疹", "婴儿血管瘤", "血管瘤",
+            "鲜红斑痣", "咖啡斑", "瘢痕疙瘩",
+        ),
+        "nephrology_rheumatology_immunology": (
+            "肾病综合征", "血尿", "狼疮性肾炎", "系统性红斑狼疮", "蛋白尿",
+            "紫癜性肾炎", "过敏性紫癜", "IgA肾病", "泌尿道感染",
+        ),
+        "orthopedics": (
+            "髋关节发育不良", "多指", "并指", "儿童骨折", "马蹄内翻足",
+            "斜颈", "骨关节感染",
+        ),
+        "rehabilitation": (
+            "生长发育迟缓", "孤独症", "注意力缺陷多动障碍", "抽动症",
+            "语言发育迟缓", "脊柱侧弯", "斜颈", "脑瘫",
+        ),
+        "neonatal_surgery": (
+            "新生儿外科", "先天性巨结肠", "肠闭锁", "膈疝", "腹裂",
+            "腹泻", "过敏性疾病",
+        ),
+        "plastic_burn_surgery": (
+            "烧伤", "创面修复", "瘢痕疙瘩", "漏斗胸", "鸡胸", "纵隔肿瘤",
+        ),
+        "neurology": (
+            "癫痫", "热性惊厥", "抽动障碍", "注意缺陷多动障碍",
+            "发育迟缓", "智力障碍", "自身免疫性脑炎", "中枢神经系统脱髓鞘病",
+        ),
+        "pediatric_pulmonology": (
+            "反复咳嗽", "喘息", "肺炎", "肺功能下降", "气管镜取异物",
+        ),
+        "endocrinology_genetics_metabolism": (
+            "儿童糖尿病", "性早熟", "矮小症", "甲状腺疾病", "生长发育评估",
+        ),
+        "allergy_immunology": (
+            "支气管哮喘", "慢性咳嗽", "反复喘息", "过敏性鼻炎", "食物过敏",
+            "特应性皮炎", "荨麻疹",
+        ),
+        "otolaryngology": (
+            "腺样体肥大", "扁桃体肥大", "分泌性中耳炎", "鼻炎", "中耳炎",
+            "鼻窦炎", "听力障碍", "口呼吸", "鼾症", "喉软化",
+        ),
+        "ultrasound": ("髋关节疾病",),
+        "pediatric_ophthalmology": (
+            "近视", "远视", "散光", "斜视", "弱视", "早产儿视网膜病变",
+            "泪道阻塞", "倒睫",
+        ),
+        "stomatology": (
+            "牙齿疼痛", "牙外伤", "龋病", "牙髓病", "根尖周病", "地包天",
+            "舌系带过短", "牙周疾病", "牙齿不齐",
+        ),
+        "traditional_chinese_medicine": (
+            "过敏性鼻炎", "消化不良", "慢性腹泻", "便秘", "抽动症",
+            "慢性咳嗽", "性早熟", "遗尿",
+        ),
+        "radiology": ("妇儿影像诊断",),
+        "thoracic_surgery": (
+            "肺囊腺瘤", "隔离肺", "漏斗胸", "鸡胸", "手汗症", "纵隔肿瘤",
+        ),
+        "cardiology": ("高血压病", "冠心病", "心衰", "心律失常"),
+    }
 )
 
 
-def _public_focus_tags(doctor: PublicDoctor) -> tuple[str, ...]:
+def _public_focus_tags(department_code: str, doctor: PublicDoctor) -> tuple[str, ...]:
     if doctor.specialty is None:
         return ()
-    return tuple(term for term in _PUBLIC_FOCUS_TERMS if term in doctor.specialty)
+    return tuple(
+        term
+        for term in _PUBLIC_FOCUS_TERMS_BY_DEPARTMENT.get(department_code, ())
+        if term in doctor.specialty
+    )
 
 
 def _build_catalog() -> tuple[AppointmentDoctorCatalogEntry, ...]:
     entries: list[AppointmentDoctorCatalogEntry] = []
     for department in PUBLIC_DEPARTMENTS:
         for index, doctor in enumerate(department.doctors):
-            tags = _public_focus_tags(doctor)
+            tags = _public_focus_tags(department.code, doctor)
             entries.append(
                 AppointmentDoctorCatalogEntry(
                     doctor_code=(
@@ -186,7 +269,11 @@ def _build_catalog() -> tuple[AppointmentDoctorCatalogEntry, ...]:
                     source_department_name=department.name,
                     specialties=tags,
                     focus_tags=tags,
-                    bio=(doctor.specialty if doctor.specialty is not None else "公开资料暂未列出个人擅长"),
+                    bio=(
+                        doctor.specialty
+                        if doctor.specialty is not None
+                        else "公开主页暂未列出个人擅长"
+                    ),
                     source_url=doctor.profile_url,
                     weekly_slot_rules=_daily_rules(_SLOT_PATTERNS[index % len(_SLOT_PATTERNS)]),
                 )
@@ -206,7 +293,7 @@ _CATALOG_BY_DEPARTMENT: Mapping[str, tuple[AppointmentDoctorCatalogEntry, ...]] 
 )
 
 _FOCUS_ALIAS_OVERRIDES: Mapping[str, str] = MappingProxyType(
-    {"急性阑尾炎(待排除)": "腹腔镜阑尾切除术", "阑尾炎": "腹腔镜阑尾切除术"}
+    {"急性阑尾炎(待排除)": "腹腔镜阑尾切除术"}
 )
 _FOCUS_ALIASES: Mapping[str, str] = MappingProxyType(
     {
