@@ -1,5 +1,10 @@
 import { expect, test } from '@playwright/test'
-import { createAnalyzedCase, createPatientResultFromComplaint, loginDoctor } from './apiHelpers'
+import {
+  completeClarificationIfPresent,
+  createAnalyzedCase,
+  createPatientResultFromComplaint,
+  loginDoctor,
+} from './apiHelpers'
 
 const departmentRoutes = [
   {
@@ -52,6 +57,7 @@ test('a patient complaint passes Critical review and is manually submitted into 
   await page.getByRole('button', { name: '文字输入' }).click()
   await page.getByLabel('主诉文字').fill('饭后上腹胀满一个月')
   await page.getByRole('button', { name: '发送主诉' }).click()
+  await completeClarificationIfPresent(page)
 
   await expect(page.getByRole('heading', { name: '电子病例' })).toBeVisible()
   await expect(page.getByText('林女士')).toBeVisible()
@@ -135,6 +141,50 @@ test('a formal patient selects and recovers a public same-department appointment
     await page.getByLabel('已确认预约').innerText()
   ).replaceAll(/\s/g, '')).toBe(confirmedText)
   await expect(page.locator('body')).not.toContainText(/Demo|demo|演示|模拟|非医院真实号源|真实挂号|不是真实号源|不会进入真实挂号系统/)
+})
+
+test('an incomplete pediatric abdominal complaint is clarified before meaningful diagnosis and booking', async ({ page }) => {
+  const suffix = crypto.randomUUID().replaceAll('-', '').slice(0, 10)
+  const phone = `136${(Number.parseInt(suffix.slice(0, 8), 16) % 100_000_000).toString().padStart(8, '0')}`
+  await page.goto('/patient')
+  await page.getByRole('button', { name: '注册' }).click()
+  await page.getByLabel('用户名').fill(`clarify_${suffix}`)
+  await page.getByLabel('密码').fill('PatientVoice2026!')
+  await page.getByLabel('姓名').fill('追问测试患者')
+  await page.getByLabel('手机号').fill(phone)
+  await page.getByLabel('出生日期').fill('2018-01-01')
+  await page.getByLabel('性别').selectOption('男')
+  await page.getByRole('button', { name: '注册并进入' }).click()
+  await page.getByRole('button', { name: '新建电子病例' }).click()
+  await page.getByRole('button', { name: '文字输入' }).click()
+  await page.getByLabel('主诉文字').fill('下腹疼痛并且恶心')
+  await page.getByRole('button', { name: '发送主诉' }).click()
+
+  await expect(page.getByRole('heading', { name: '再补充一点病情信息' })).toBeVisible()
+  await expect(page.getByText('可选择多项').first()).toBeVisible()
+  await page.getByRole('checkbox', { name: '1–3天' }).check()
+  await page.getByRole('checkbox', { name: '隐痛' }).check()
+  await page.getByRole('checkbox', { name: '呕吐' }).check()
+  await page.getByRole('checkbox', { name: '食欲下降' }).check()
+  await page.getByRole('button', { name: '提交补充信息' }).click()
+
+  await expect(page.getByRole('heading', { name: '电子病例' })).toBeVisible()
+  await page.getByRole('button', { name: '提交进入诊断' }).click()
+  await expect(page.getByText('导诊已完成')).toBeVisible({ timeout: 20_000 })
+  await expect(page.getByText('急性胃肠炎（待排）')).toBeVisible()
+  await expect(page.getByText('腹部超声')).toBeVisible()
+  await expect(page.getByText('小儿科', { exact: true }).first()).toBeVisible()
+  await expect(page.locator('.appointment-doctor')).toHaveCount(4)
+
+  const caseId = page.url().match(/\/patient\/result\/([^/]+)$/)?.[1]
+  if (!caseId) throw new Error(`unexpected patient result URL: ${page.url()}`)
+  await loginDoctor(page)
+  await page.goto(`/doctor/cases/${caseId}`)
+  await expect(page.getByRole('heading', { name: '电子病历' })).toBeVisible()
+  await expect(page.getByLabel('系统拟诊结果')).toContainText('急性胃肠炎（待排）')
+  await expect(page.getByLabel('电子病历').getByText('腹部超声')).toBeVisible()
+  await expect(page.getByText('第 1 轮')).toBeVisible()
+  await expect(page.locator('.doctor-emr__history dd').filter({ hasText: '呕吐、食欲下降' })).toBeVisible()
 })
 
 for (const route of departmentRoutes) {

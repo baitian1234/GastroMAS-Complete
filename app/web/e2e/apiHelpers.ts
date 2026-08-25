@@ -24,40 +24,89 @@ export async function createAnalyzedCase(
   request: APIRequestContext,
   chiefComplaint = '黑便 2 天，伴头晕乏力',
 ): Promise<string> {
-  const createdResponse = await request.post(`${API_BASE}/patient/cases`, {
+  const suffix = crypto.randomUUID().replaceAll('-', '').slice(0, 10)
+  const phone = `135${(Number.parseInt(suffix.slice(0, 8), 16) % 100_000_000).toString().padStart(8, '0')}`
+  const registrationResponse = await request.post(`${API_BASE}/auth/patients/register`, {
+    data: {
+      username: `api_patient_${suffix}`,
+      password: 'PatientVoice2026!',
+      displayName: '接口测试患者',
+      phone,
+      birthDate: '1971-01-01',
+      sex: '男',
+    },
+    headers: MINI,
+  })
+  if (registrationResponse.status() !== 201) {
+    throw new Error(`patient registration failed: ${registrationResponse.status()}`)
+  }
+  const token = String((await registrationResponse.json()).accessToken)
+  const authHeaders = miniAuth(token)
+  const createdResponse = await request.post(`${API_BASE}/patient/me/cases`, {
     data: {},
-    headers: { ...MINI, 'Idempotency-Key': operationKey('e2e-create') },
+    headers: { ...authHeaders, 'Idempotency-Key': operationKey('e2e-create') },
   })
   if (createdResponse.status() !== 201) throw new Error(`patient create failed: ${createdResponse.status()}`)
   const created = await createdResponse.json()
-  const caseId = String(created.case.id)
-  const token = String(created.accessToken)
-  const revision = Number(created.case.revision)
-  const answers = [
-    { questionId: 'age', value: 55 },
-    { questionId: 'sex', value: 'male' },
-    { questionId: 'chief_complaint', value: chiefComplaint },
-    { questionId: 'duration', value: 'd1_3' },
-    { questionId: 'red_flags', value: ['none'] },
-    { questionId: 'medical_history', value: '无特殊病史' },
-    { questionId: 'medication', value: 'none' },
-  ]
-  const savedResponse = await request.put(`${API_BASE}/patient/cases/${caseId}/answers`, {
-    data: { answers, expectedRevision: revision },
+  const caseId = String(created.id)
+  let revision = Number(created.revision)
+  const savedResponse = await request.put(`${API_BASE}/patient/cases/${caseId}/intake`, {
+    data: { chiefComplaint, expectedRevision: revision, source: 'text' },
     headers: {
-      ...miniAuth(token),
+      ...authHeaders,
       'Idempotency-Key': operationKey('e2e-save'),
       'If-Match': `"case-${caseId}-r${revision}"`,
     },
   })
   if (savedResponse.status() !== 200) throw new Error(`answer save failed: ${savedResponse.status()}`)
-  const saved = await savedResponse.json()
+  revision = Number((await savedResponse.json()).revision)
+
+  let sufficient = false
+  for (let round = 0; round < 4; round += 1) {
+    const assessmentResponse = await request.post(
+      `${API_BASE}/patient/cases/${caseId}/critical-assessment`,
+      {
+        headers: {
+          ...authHeaders,
+          'Idempotency-Key': operationKey('e2e-assess'),
+        },
+      },
+    )
+    if (assessmentResponse.status() !== 200) {
+      throw new Error(`critical assessment failed: ${assessmentResponse.status()}`)
+    }
+    const assessment = await assessmentResponse.json()
+    if (assessment.sufficient === true) {
+      sufficient = true
+      break
+    }
+    const answers = assessment.followUpPrompts.map((prompt: { id: string; dimension: string }) => ({
+      promptId: prompt.id,
+      value: clarificationValue(prompt.dimension),
+    }))
+    const clarificationResponse = await request.put(
+      `${API_BASE}/patient/cases/${caseId}/clarification`,
+      {
+        data: { expectedRevision: revision, answers },
+        headers: {
+          ...authHeaders,
+          'Idempotency-Key': operationKey('e2e-clarify'),
+          'If-Match': `"case-${caseId}-r${revision}"`,
+        },
+      },
+    )
+    if (clarificationResponse.status() !== 200) {
+      throw new Error(`clarification failed: ${clarificationResponse.status()}`)
+    }
+    revision += 1
+  }
+  if (!sufficient) throw new Error('critical assessment did not become sufficient')
   const submittedResponse = await request.post(`${API_BASE}/patient/cases/${caseId}/submit`, {
-    data: { expectedRevision: saved.revision },
+    data: { expectedRevision: revision },
     headers: {
-      ...miniAuth(token),
+      ...authHeaders,
       'Idempotency-Key': operationKey('e2e-submit'),
-      'If-Match': `"case-${caseId}-r${saved.revision}"`,
+      'If-Match': `"case-${caseId}-r${revision}"`,
     },
   })
   if (submittedResponse.status() !== 202) throw new Error(`patient submit failed: ${submittedResponse.status()}`)
@@ -66,7 +115,7 @@ export async function createAnalyzedCase(
 
   for (let attempt = 0; attempt < 200; attempt += 1) {
     const jobResponse = await request.get(`${API_BASE}/patient/analysis-jobs/${jobId}`, {
-      headers: miniAuth(token),
+      headers: authHeaders,
     })
     if (jobResponse.status() !== 200) throw new Error(`job read failed: ${jobResponse.status()}`)
     const job = await jobResponse.json()
@@ -77,6 +126,18 @@ export async function createAnalyzedCase(
     await new Promise((resolve) => setTimeout(resolve, 25))
   }
   throw new Error('analysis job timed out')
+}
+
+function clarificationValue(dimension: string): string {
+  if (dimension === 'location') return '上腹正中'
+  if (dimension === 'duration') return '1–3天'
+  if (dimension === 'quality') return '隐痛'
+  if (dimension === 'associated') return '呕吐、食欲下降'
+  if (dimension === 'severity') return '中等程度'
+  if (dimension === 'onset') return '逐渐出现'
+  if (dimension === 'aggravating') return '饭后加重'
+  if (dimension === 'context') return '近期饮食规律'
+  return '症状反复，需要进一步评估'
 }
 
 export async function answerRealQuestionnaire(page: Page, complaint: string): Promise<void> {
@@ -105,6 +166,40 @@ export async function loginDoctor(page: Page): Promise<void> {
   await page.getByRole('button', { name: '退出' }).waitFor({ state: 'visible' })
 }
 
+export async function completeClarificationIfPresent(page: Page): Promise<void> {
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    const recordHeading = page.getByRole('heading', { name: '电子病例' })
+    if (await recordHeading.isVisible().catch(() => false)) return
+
+    const clarificationHeading = page.getByRole('heading', { name: '再补充一点病情信息' })
+    if (!await clarificationHeading.isVisible().catch(() => false)) {
+      await Promise.race([
+        recordHeading.waitFor({ state: 'visible' }),
+        clarificationHeading.waitFor({ state: 'visible' }),
+      ])
+      if (await recordHeading.isVisible().catch(() => false)) return
+    }
+
+    await page.locator('.patient-clarification__item').first().waitFor({ state: 'visible' })
+    const optionGroups = page.locator('.patient-clarification__options')
+    for (let index = 0; index < await optionGroups.count(); index += 1) {
+      await optionGroups.nth(index).locator('input[type="checkbox"]').first().check()
+    }
+    const textAnswers = page.locator('.patient-clarification__field textarea')
+    for (let index = 0; index < await textAnswers.count(); index += 1) {
+      await textAnswers.nth(index).fill('脐周，症状较前无明显缓解')
+    }
+    const currentRound = await page.locator('.patient-clarification__round').innerText()
+    await page.getByRole('button', { name: '提交补充信息' }).click()
+    await page.waitForFunction((previousRound) => {
+      if (window.location.pathname.endsWith('/record')) return true
+      const nextRound = document.querySelector('.patient-clarification__round')?.textContent?.trim()
+      return Boolean(nextRound && nextRound !== previousRound.trim())
+    }, currentRound)
+  }
+  throw new Error('clarification did not reach the electronic medical record')
+}
+
 export async function createPatientResultFromComplaint(
   page: Page,
   complaint: string,
@@ -127,6 +222,7 @@ export async function createPatientResultFromComplaint(
   await page.getByRole('button', { name: '文字输入' }).click()
   await page.getByLabel('主诉文字').fill(complaint)
   await page.getByRole('button', { name: '发送主诉' }).click()
+  await completeClarificationIfPresent(page)
   const appointmentOptionsPromise = page.waitForResponse((response) => (
     response.request().method() === 'GET'
     && response.url().includes('/appointment-options')

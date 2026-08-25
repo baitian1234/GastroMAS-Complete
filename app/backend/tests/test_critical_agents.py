@@ -64,6 +64,13 @@ def test_rules_accepts_documented_complete_pain_example() -> None:
     assert verdict.follow_up_prompts == []
 
 
+def test_rules_accept_complete_non_pain_meal_related_example() -> None:
+    verdict = RulesCriticalAgent().assess(critical_case("饭后上腹胀满一个月"))
+
+    assert verdict.sufficient is True
+    assert verdict.follow_up_prompts == []
+
+
 def test_rules_rejects_short_pain_example_with_patient_followups() -> None:
     verdict = RulesCriticalAgent().assess(critical_case("肚子疼"))
 
@@ -83,6 +90,21 @@ def test_rules_do_not_force_pain_location_or_quality_onto_non_pain_symptoms() ->
     assert "location" not in missing
     assert "quality" not in missing
     assert missing
+
+
+def test_rules_offer_choice_followups_for_incomplete_abdominal_pain() -> None:
+    verdict = RulesCriticalAgent().assess(critical_case("下腹疼痛并且恶心"))
+
+    prompts = {prompt.dimension: prompt for prompt in verdict.follow_up_prompts}
+    assert set(prompts) == {"quality", "duration", "associated"}
+    assert prompts["duration"].expects == "single"
+    assert prompts["duration"].options == ["不足6小时", "6–24小时", "1–3天", "超过3天"]
+    assert prompts["quality"].expects == "single"
+    assert "隐痛" in prompts["quality"].options
+    assert prompts["associated"].expects == "multi"
+    assert prompts["associated"].options == [
+        "呕吐", "腹泻", "发热", "便血或黑便", "食欲下降", "以上均无",
+    ]
 
 
 def test_rules_factory_consumes_minimum_complaint_length() -> None:

@@ -86,7 +86,7 @@ _SPECIFIC_LOCATION_HINTS = (
 )
 _NON_PAIN_DETAIL_HINTS = (
     "每天", "每次", "次数", "频繁", "反复", "大量", "少量", "喷射",
-    "水样", "稀便", "黏液", "便血", "黑便", "餐后", "空腹", "夜间",
+    "水样", "稀便", "黏液", "便血", "黑便", "餐后", "饭后", "空腹", "夜间",
     "发热", "乏力", "体重", "食欲", "进食", "饮水", "加重", "缓解",
 )
 _DURATION_PATTERN = re.compile(
@@ -96,6 +96,20 @@ _DURATION_PATTERN = re.compile(
 
 _RULE_PROMPTS: dict[str, FollowUpPrompt] = {
     **_STUB_PROMPTS,
+    "clarify_duration": FollowUpPrompt(
+        id="clarify_duration",
+        dimension="duration",
+        prompt_text="这种不舒服持续多久了？",
+        expects="single",
+        options=["不足6小时", "6–24小时", "1–3天", "超过3天"],
+    ),
+    "clarify_quality": FollowUpPrompt(
+        id="clarify_quality",
+        dimension="quality",
+        prompt_text="疼痛主要是什么感觉？如同时存在，可以选择多项。",
+        expects="single",
+        options=["隐痛", "胀痛", "绞痛", "刺痛", "烧灼感", "说不清楚"],
+    ),
     "clarify_other": FollowUpPrompt(
         id="clarify_other",
         dimension="other",
@@ -106,9 +120,9 @@ _RULE_PROMPTS: dict[str, FollowUpPrompt] = {
     "clarify_associated": FollowUpPrompt(
         id="clarify_associated",
         dimension="associated",
-        prompt_text="除了刚才描述的不适，是否还伴有腹痛、发热、呕吐、便血、黑便或明显乏力？",
-        expects="free_text",
-        options=[],
+        prompt_text="除了刚才描述的不适，还伴有哪些症状？可以选择多项。",
+        expects="multi",
+        options=["呕吐", "腹泻", "发热", "便血或黑便", "食欲下降", "以上均无"],
     ),
 }
 
@@ -247,6 +261,8 @@ class RulesCriticalAgent:
             add("associated", "非疼痛不适缺少频率、影响或伴随症状", "clarify_associated")
         if not has_duration:
             add("duration", "不适持续时间尚不明确", "clarify_duration")
+        if pain_related and not any(hint in text for hint in _NON_PAIN_DETAIL_HINTS):
+            add("associated", "伴随症状仍需进一步确认", "clarify_associated")
         if len(text) < self._min_complaint_chars:
             add("other", "当前描述过短，缺少可用于判断的具体信息", "clarify_other")
 
