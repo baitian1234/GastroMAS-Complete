@@ -2698,6 +2698,23 @@ class Repository:
         ).fetchone()
         return None if row is None else self._patient_profile_record(row)
 
+    def get_case_owner_profile(
+        self,
+        case_id: str,
+        *,
+        connection: sqlite3.Connection,
+    ) -> PatientProfileRecord | None:
+        """Return only the formal patient profile joined to one owned case."""
+
+        row = connection.execute(
+            """SELECT profile.* FROM case_ownership AS ownership
+               JOIN patient_profiles AS profile
+                 ON profile.account_id = ownership.patient_id
+               WHERE ownership.case_id = ?""",
+            (case_id,),
+        ).fetchone()
+        return None if row is None else self._patient_profile_record(row)
+
     def get_doctor_profile(
         self,
         account_id: str,

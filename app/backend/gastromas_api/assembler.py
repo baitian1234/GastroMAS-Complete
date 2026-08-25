@@ -14,8 +14,18 @@ from collections.abc import Mapping
 from typing import TypeAlias
 from uuid import UUID
 
+from pydantic import ValidationError
+
+from .agent.critical_contract import ClarificationAnswer, FollowUpPrompt
 from .agent.runtime import AnalysisResult
-from .api_models import AnswersView, DoctorCaseDetailView, DoctorQueueView, RevisionView
+from .api_models import (
+    AnswersView,
+    DoctorCaseDetailView,
+    DoctorClarificationHistoryView,
+    DoctorClarificationPromptAnswerView,
+    DoctorQueueView,
+    RevisionView,
+)
 from .auth import AuthError, PatientPrincipal, authorize_patient_case
 from .contracts import (
     AnalysisJobView,
@@ -45,6 +55,7 @@ from .repository import (
     MAX_TRANSCRIPT_ITEMS,
     MAX_TRANSCRIPT_TOTAL_CHARS,
     CaseRecord,
+    ClarificationExchangeRecord,
     ConsultationRecord,
     DoctorQueueProjectionRecord,
     DoctorQueueStatus,
@@ -294,7 +305,56 @@ class ProjectionAssembler:
                 safety,
                 consultation,
             )
-            return DoctorCaseDetailView(case=doctor_case, revisions=revisions)
+            patient_name = self._authorized_patient_name(
+                case.id,
+                doctor_id,
+                connection=connection,
+            )
+            present_illness = _redact_text(
+                self.repository.get_present_illness(
+                    case.id,
+                    connection=connection,
+                )
+            )
+            clarification_history = _doctor_clarification_history(
+                self.repository.list_clarification_exchanges(
+                    case.id,
+                    connection=connection,
+                )
+            )
+            return DoctorCaseDetailView(
+                case=doctor_case,
+                patient_name=patient_name,
+                present_illness=present_illness,
+                clarification_history=clarification_history,
+                revisions=revisions,
+            )
+
+    def _authorized_patient_name(
+        self,
+        case_id: str,
+        doctor_id: str,
+        *,
+        connection: sqlite3.Connection,
+    ) -> str | None:
+        account = self.repository.get_account(doctor_id, connection=connection)
+        profile = self.repository.get_doctor_profile(
+            doctor_id,
+            connection=connection,
+        )
+        if (
+            account is None
+            or account.role != "doctor"
+            or account.status != "active"
+            or profile is None
+            or profile.verification_status != "approved"
+        ):
+            return None
+        patient_profile = self.repository.get_case_owner_profile(
+            case_id,
+            connection=connection,
+        )
+        return None if patient_profile is None else patient_profile.display_name
 
     def _case_source(
         self,
@@ -780,6 +840,51 @@ def _revision_views(
     ):
         raise ProjectionError()
     return views
+
+
+def _doctor_clarification_history(
+    records: list[ClarificationExchangeRecord],
+) -> list[DoctorClarificationHistoryView]:
+    history: list[DoctorClarificationHistoryView] = []
+    for record in records:
+        try:
+            raw_prompts = json.loads(record.prompts_json)
+            raw_answers = json.loads(record.answers_json)
+            if not isinstance(raw_prompts, list) or not isinstance(raw_answers, list):
+                raise ValueError
+            prompts = [FollowUpPrompt.model_validate(item) for item in raw_prompts]
+            answers = [
+                ClarificationAnswer.model_validate(item) for item in raw_answers
+            ]
+            prompt_ids = [prompt.id for prompt in prompts]
+            answer_ids = [answer.prompt_id for answer in answers]
+            if (
+                len(prompt_ids) != len(set(prompt_ids))
+                or len(answer_ids) != len(set(answer_ids))
+                or not set(answer_ids).issubset(prompt_ids)
+            ):
+                raise ValueError
+            answer_by_id = {answer.prompt_id: answer.value for answer in answers}
+            history.append(
+                DoctorClarificationHistoryView(
+                    round=record.round,
+                    prompt_answers=[
+                        DoctorClarificationPromptAnswerView(
+                            prompt_id=prompt.id,
+                            prompt_text=prompt.prompt_text,
+                            answer_text=(
+                                _redact_text(answer_by_id[prompt.id])
+                                if prompt.id in answer_by_id
+                                else None
+                            ),
+                        )
+                        for prompt in prompts
+                    ],
+                )
+            )
+        except (TypeError, ValueError, ValidationError, json.JSONDecodeError):
+            raise ProjectionError() from None
+    return history
 
 
 def _validate_transcript_budget(transcript: list[str]) -> None:

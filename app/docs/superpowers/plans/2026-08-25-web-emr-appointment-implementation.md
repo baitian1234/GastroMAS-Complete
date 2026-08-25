@@ -175,14 +175,14 @@
 - Modify: `app/backend/tests/test_api_doctor.py`
 - Modify: `app/backend/tests/test_projection_repository_queries.py`
 
-- [ ] Write failing tests for top-level `patientName`, `presentIllness`, and ordered `clarificationHistory` in `DoctorCaseDetailView` without changing anonymous `DoctorCaseView` queue fields.
-- [ ] Write failing authorization-order tests proving `get_case_for_doctor` succeeds before any patient-name/history query; foreign cases return the existing uniform 404 without sensitive reads.
-- [ ] Write the identity matrix: approved active formal doctor with case authorization sees the patient name; legacy access-code, pending/rejected/disabled, or unauthorized doctors receive `null` or the existing denial.
-- [ ] Write strict clarification parsing tests for original prompt order, unanswered prompts as `null`, duplicate prompt/answer ids, unknown answer ids, and malformed stored JSON failing closed.
-- [ ] Run the focused tests and confirm failure on missing fields/helpers.
-- [ ] Add narrowly scoped owner-profile and clarification query helpers. Build all authorized detail data in the same read snapshot after case authorization.
-- [ ] Extend only the doctor detail DTO; do not add patient identity to queue contracts.
-- [ ] Run `app/backend/.venv/bin/pytest -q app/backend/tests/test_assembler.py app/backend/tests/test_api_doctor.py app/backend/tests/test_projection_repository_queries.py app/backend/tests/test_contracts.py` and confirm green.
+- [x] Write failing tests for top-level `patientName`, `presentIllness`, and ordered `clarificationHistory` in `DoctorCaseDetailView` without changing anonymous `DoctorCaseView` queue fields.
+- [x] Write failing authorization-order tests proving `get_case_for_doctor` succeeds before any patient-name/history query; foreign cases return the existing uniform 404 without sensitive reads.
+- [x] Write the identity matrix: approved active formal doctor with case authorization sees the patient name; legacy access-code, pending/rejected/disabled, or unauthorized doctors receive `null` or the existing denial.
+- [x] Write strict clarification parsing tests for original prompt order, unanswered prompts as `null`, duplicate prompt/answer ids, unknown answer ids, and malformed stored JSON failing closed.
+- [x] Run the focused tests and confirm failure on missing fields/helpers.
+- [x] Add narrowly scoped owner-profile and clarification query helpers. Build all authorized detail data in the same read snapshot after case authorization.
+- [x] Extend only the doctor detail DTO; do not add patient identity to queue contracts.
+- [x] Run the prescribed set: 72 passed; the 8 API-doctor setup errors are exclusively the documented missing KG artifact.
 - [ ] Run `git diff --check` and commit `feat: provide authorized doctor emr detail`.
 
 ## Task 7: Frontend strict contracts and service mappings

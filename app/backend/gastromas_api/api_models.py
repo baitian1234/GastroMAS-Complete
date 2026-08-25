@@ -584,8 +584,27 @@ class RevisionView(ApiResponseContract):
     created_at: datetime
 
 
+class DoctorClarificationPromptAnswerView(ApiResponseContract):
+    prompt_id: str = Field(pattern=r"^[a-z][a-z0-9_]{0,63}$")
+    prompt_text: str = Field(min_length=1, max_length=500)
+    answer_text: str | None = Field(default=None, max_length=2_000)
+
+
+class DoctorClarificationHistoryView(ApiResponseContract):
+    round: int = Field(strict=True, ge=1)
+    prompt_answers: list[DoctorClarificationPromptAnswerView] = Field(
+        max_length=MAX_FOLLOW_UP_PROMPTS
+    )
+
+
 class DoctorCaseDetailView(ApiResponseContract):
     case: DoctorCaseView
+    patient_name: str | None = Field(default=None, max_length=120)
+    present_illness: str = Field(default="", max_length=8_000)
+    clarification_history: list[DoctorClarificationHistoryView] = Field(
+        default_factory=list,
+        max_length=100,
+    )
     revisions: list[RevisionView] = Field(default_factory=list, max_length=500)
 
 

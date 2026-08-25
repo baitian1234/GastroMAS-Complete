@@ -472,6 +472,9 @@ def test_doctor_cannot_load_another_doctors_claimed_case(
     monkeypatch.setattr(repository, "get_answers", forbidden)
     monkeypatch.setattr(repository, "get_analysis_for_job", forbidden)
     monkeypatch.setattr(repository, "get_consultation", forbidden)
+    monkeypatch.setattr(repository, "get_case_owner_profile", forbidden)
+    monkeypatch.setattr(repository, "get_present_illness", forbidden)
+    monkeypatch.setattr(repository, "list_clarification_exchanges", forbidden)
 
     with pytest.raises(AuthError, match="RESOURCE_NOT_FOUND") as exc_info:
         assembler.build_doctor_case(claimed.id, "doctor-other")
@@ -531,6 +534,176 @@ def test_doctor_detail_assembles_real_sqlite_analysis_consultation_and_safe_revi
     assert "actor" not in revision_payload
     assert "case_id" not in revision_payload
     assert not ({"raw_case_text", "redacted_case_text", "result_json"} & set(payload))
+
+
+def test_doctor_detail_includes_present_illness_and_prompt_ordered_history(
+    repository: Repository,
+    assembler,
+) -> None:
+    _service, case = _succeeded(repository)
+    prompts = [
+        {
+            "id": "pain_location",
+            "dimension": "location",
+            "prompt_text": "疼痛具体位于哪里？",
+            "expects": "free_text",
+            "options": [],
+        },
+        {
+            "id": "other_symptoms",
+            "dimension": "associated",
+            "prompt_text": "还伴有哪些症状？",
+            "expects": "free_text",
+            "options": [],
+        },
+    ]
+    answers = [{"prompt_id": "pain_location", "value": "右下腹"}]
+    with repository.transaction() as connection:
+        repository.upsert_present_illness(
+            case.id,
+            "右下腹疼痛十二小时，伴轻微恶心。",
+            updated_at=NOW,
+            connection=connection,
+        )
+        repository.insert_clarification_exchange(
+            case_id=case.id,
+            round=1,
+            prompts_json=json.dumps(prompts, ensure_ascii=False),
+            answers_json=json.dumps(answers, ensure_ascii=False),
+            appended_present_illness="问答正文",
+            created_at=NOW,
+            connection=connection,
+        )
+
+    detail = assembler.build_doctor_case(case.id, DOCTOR_ID)
+
+    assert detail.patient_name is None
+    assert detail.present_illness == "右下腹疼痛十二小时，伴轻微恶心。"
+    assert [item.model_dump() for item in detail.clarification_history] == [
+        {
+            "round": 1,
+            "prompt_answers": [
+                {
+                    "prompt_id": "pain_location",
+                    "prompt_text": "疼痛具体位于哪里？",
+                    "answer_text": "右下腹",
+                },
+                {
+                    "prompt_id": "other_symptoms",
+                    "prompt_text": "还伴有哪些症状？",
+                    "answer_text": None,
+                },
+            ],
+        }
+    ]
+
+
+def test_approved_assigned_formal_doctor_sees_only_patient_display_name(
+    repository: Repository,
+    assembler,
+) -> None:
+    patient, _patient_profile = repository.create_patient_account(
+        username="patient-emr",
+        username_normalized="patient-emr",
+        password_hash="test-password-hash",
+        display_name="测试患儿",
+        phone="13800000001",
+        birth_date="2020-01-01",
+        sex="男",
+        emergency_contact_name=None,
+        emergency_contact_phone=None,
+    )
+    doctor, _doctor_profile = repository.create_doctor_account(
+        username="doctor-emr",
+        username_normalized="doctor-emr",
+        password_hash="test-password-hash",
+        display_name="测试医生",
+        phone="13900000001",
+        license_number="TEST-EMR-001",
+        department_code="gastroenterology",
+        title="主治医师",
+        specialties=("腹痛",),
+        bio="测试",
+        verification_status="approved",
+        accepting_cases=True,
+    )
+    service = CaseService(repository)
+    case = repository.create_case_for_patient(patient_id=patient.id, source="web")
+    saved = service.save_answers(
+        case.id,
+        VALID_ANSWERS,
+        case.revision,
+        idempotency_key="formal-emr-answers",
+    )
+    submitted = service.submit(
+        case.id,
+        "formal-emr-submit",
+        expected_revision=saved.revision,
+    )
+    job = repository.claim_next_job("formal-emr-worker", lease_seconds=60)
+    assert job is not None and job.claim_token is not None
+    repository.update_job_progress(
+        job.id,
+        "finalizing",
+        95,
+        worker_id="formal-emr-worker",
+        claim_token=job.claim_token,
+    )
+    repository.finish_job(
+        job.id,
+        _analysis(submitted.case.id),
+        worker_id="formal-emr-worker",
+        claim_token=job.claim_token,
+    )
+
+    detail = assembler.build_doctor_case(case.id, doctor.id)
+    assert detail.patient_name == "测试患儿"
+    serialized = json.dumps(detail.model_dump(mode="json"), ensure_ascii=False)
+    assert "13800000001" not in serialized
+
+    with repository.transaction() as connection:
+        connection.execute(
+            "UPDATE doctor_profiles SET verification_status = 'pending' WHERE account_id = ?",
+            (doctor.id,),
+        )
+    assert assembler.build_doctor_case(case.id, doctor.id).patient_name is None
+
+
+@pytest.mark.parametrize(
+    ("prompts_json", "answers_json"),
+    [
+        (
+            '[{"id":"dup","dimension":"other","prompt_text":"甲？","expects":"free_text","options":[]},'
+            '{"id":"dup","dimension":"other","prompt_text":"乙？","expects":"free_text","options":[]}]',
+            "[]",
+        ),
+        (
+            '[{"id":"known","dimension":"other","prompt_text":"甲？","expects":"free_text","options":[]}]',
+            '[{"prompt_id":"unknown","value":"答案"}]',
+        ),
+        ("not-json", "[]"),
+    ],
+)
+def test_doctor_clarification_history_fails_closed_on_malformed_storage(
+    repository: Repository,
+    assembler,
+    prompts_json: str,
+    answers_json: str,
+) -> None:
+    _service, case = _succeeded(repository)
+    with repository.transaction() as connection:
+        repository.insert_clarification_exchange(
+            case_id=case.id,
+            round=1,
+            prompts_json=prompts_json,
+            answers_json=answers_json,
+            appended_present_illness="",
+            created_at=NOW,
+            connection=connection,
+        )
+
+    with pytest.raises(ProjectionError, match="PROJECTION_STATE_INVALID"):
+        assembler.build_doctor_case(case.id, DOCTOR_ID)
 
 
 def test_needs_review_status_is_exact_before_during_and_after_consultation(
