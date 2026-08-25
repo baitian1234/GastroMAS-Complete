@@ -8,6 +8,7 @@ import { formatShanghaiAppointmentDate, formatShanghaiAppointmentTime } from './
 
 type Selection = { doctor: ApiAppointmentDoctor; slot: ApiAppointmentSlot }
 type LoadPhase = 'loading' | 'ready' | 'error' | 'unavailable'
+const INITIAL_DOCTOR_COUNT = 4
 
 export function PatientAppointmentPanel({ caseId }: { caseId: string }) {
   const service = useTriageService()
@@ -17,6 +18,8 @@ export function PatientAppointmentPanel({ caseId }: { caseId: string }) {
   const [selection, setSelection] = useState<Selection | null>(null)
   const [error, setError] = useState<SafeErrorNotice | null>(null)
   const [submitting, setSubmitting] = useState(false)
+  const [showAllDoctors, setShowAllDoctors] = useState(false)
+  const [expandedDoctorCode, setExpandedDoctorCode] = useState<string | null>(null)
 
   const load = useCallback(async (preserveError = false) => {
     if (!service.getAppointmentOptions) {
@@ -30,6 +33,8 @@ export function PatientAppointmentPanel({ caseId }: { caseId: string }) {
       setOptions(next)
       setAppointment(next.appointment)
       setSelection(null)
+      setShowAllDoctors(false)
+      setExpandedDoctorCode(null)
       setPhase('ready')
       return next
     } catch (reason) {
@@ -75,13 +80,13 @@ export function PatientAppointmentPanel({ caseId }: { caseId: string }) {
       <header className="patient-appointment__header">
         <div>
           <p>{options?.department.name ?? '医生预约'}</p>
-          <h2 id="patient-appointment-title">今天可选择的医生</h2>
+          <h2 id="patient-appointment-title">推荐预约医生名单</h2>
           {options?.visitDirection && <span>按擅长方向与本次就诊方向的匹配程度排列</span>}
         </div>
-        {options && <strong>{formatOptionDate(options.date)}</strong>}
+        {options && <strong>{formatOptionRange(options.date)}</strong>}
       </header>
 
-      {phase === 'loading' && <p className="patient-appointment__status" aria-live="polite">正在获取今日可预约医生…</p>}
+      {phase === 'loading' && <p className="patient-appointment__status" aria-live="polite">正在获取未来三天可预约医生…</p>}
       {phase === 'error' && <div className="patient-appointment__status">
         <InlineNotice tone="warning" title="暂时无法获取号源"><p>{error?.message}</p></InlineNotice>
         <Button variant="secondary" onClick={() => void load()}>重新获取号源</Button>
@@ -92,14 +97,24 @@ export function PatientAppointmentPanel({ caseId }: { caseId: string }) {
       {phase === 'ready' && !appointment && options && <>
         {options.doctors.length > 0 ? (
           <div className="patient-appointment__doctors">
-            {options.doctors.map((doctor) => <DoctorCard
+            {(showAllDoctors ? options.doctors : options.doctors.slice(0, INITIAL_DOCTOR_COUNT)).map((doctor, index) => <DoctorCard
               key={doctor.doctorCode}
               doctor={doctor}
+              startDate={options.date}
+              preferred={index === 0}
+              expanded={expandedDoctorCode === doctor.doctorCode}
               selection={selection}
+              onToggle={() => setExpandedDoctorCode((current) => current === doctor.doctorCode ? null : doctor.doctorCode)}
               onSelect={(slot) => { setSelection({ doctor, slot }); setError(null) }}
             />)}
           </div>
-        ) : <p className="patient-appointment__empty">今日暂无可选择的医生号源。</p>}
+        ) : <p className="patient-appointment__empty">未来三天暂无可选择的医生号源。</p>}
+
+        {options.doctors.length > INITIAL_DOCTOR_COUNT && <div className="patient-appointment__more">
+          <Button variant="secondary" onClick={() => setShowAllDoctors((current) => !current)}>
+            {showAllDoctors ? '收起推荐医生' : `查看全部推荐医生（共 ${options.doctors.length} 位）`}
+          </Button>
+        </div>}
 
         {error && <InlineNotice tone="warning" title="请重新选择"><p>{error.message}</p></InlineNotice>}
         {selection && <div className="patient-appointment__confirmation">
@@ -113,27 +128,47 @@ export function PatientAppointmentPanel({ caseId }: { caseId: string }) {
 
 function DoctorCard({
   doctor,
+  startDate,
+  preferred,
+  expanded,
   selection,
+  onToggle,
   onSelect,
 }: {
   doctor: ApiAppointmentDoctor
+  startDate: string
+  preferred: boolean
+  expanded: boolean
   selection: Selection | null
+  onToggle: () => void
   onSelect: (slot: ApiAppointmentSlot) => void
 }) {
+  const slotGroups = groupSlotsByDate(startDate, doctor.slots)
   return <article className={`appointment-doctor${selection?.doctor.doctorCode === doctor.doctorCode ? ' is-selected' : ''}`}>
-    <header><span aria-hidden="true">{doctor.displayName.slice(0, 1)}</span><div><h3>{doctor.displayName}</h3><p>{doctor.title} · {doctor.departmentName}</p></div></header>
+    <header><span aria-hidden="true">{doctor.displayName.slice(0, 1)}</span><div><h3>{doctor.displayName}</h3><p>{doctor.title} · {doctor.departmentName}</p></div>{preferred && <strong>优先推荐</strong>}</header>
     <p className="appointment-doctor__bio">{doctor.bio}</p>
     <div className="appointment-doctor__tags">{doctor.specialtyTags.map((tag) => <span key={tag}>{tag}</span>)}</div>
     <p className="appointment-doctor__reason"><strong>匹配理由：</strong>{doctor.matchReason}</p>
-    <a href={doctor.sourceUrl} target="_blank" rel="noreferrer">查看医生公开资料</a>
-    <div className="appointment-doctor__slots" aria-label={`${doctor.displayName}可预约时间`}>
-      {doctor.slots.map((slot) => <button
-        aria-pressed={selection?.doctor.doctorCode === doctor.doctorCode && selection.slot.startsAt === slot.startsAt}
-        key={slot.startsAt}
-        type="button"
-        onClick={() => onSelect(slot)}
-      >{slot.displayTime}</button>)}
+    <div className="appointment-doctor__actions">
+      <a href={doctor.sourceUrl} target="_blank" rel="noreferrer">查看医生公开资料</a>
+      <button aria-expanded={expanded} type="button" onClick={onToggle}>
+        <span>未来三天排班</span>
+        <span className="appointment-doctor__chevron" aria-hidden="true" />
+      </button>
     </div>
+    {expanded && <div className="appointment-doctor__schedule" aria-label={`${doctor.displayName}未来三天排班`}>
+      {slotGroups.map(([dateLabel, slots]) => <section key={dateLabel}>
+        <h4>{dateLabel}</h4>
+        <div className="appointment-doctor__slots">
+          {slots.length > 0 ? slots.map((slot) => <button
+            aria-pressed={selection?.doctor.doctorCode === doctor.doctorCode && selection.slot.startsAt === slot.startsAt}
+            key={slot.startsAt}
+            type="button"
+            onClick={() => onSelect(slot)}
+          >{slot.displayTime}</button>) : <span className="appointment-doctor__no-slots">暂无号源</span>}
+        </div>
+      </section>)}
+    </div>}
   </article>
 }
 
@@ -146,4 +181,24 @@ function ConfirmedAppointment({ appointment }: { appointment: ApiAppointment }) 
 
 function formatOptionDate(date: string): string {
   return formatShanghaiAppointmentDate(`${date}T12:00:00+08:00`)
+}
+
+function formatOptionRange(date: string): string {
+  const start = `${date}T12:00:00+08:00`
+  const end = new Date(new Date(start).getTime() + 2 * 24 * 60 * 60 * 1_000).toISOString()
+  return `${formatOptionDate(date).split(' ')[0]}—${formatShanghaiAppointmentDate(end).split(' ')[0]}`
+}
+
+function groupSlotsByDate(startDate: string, slots: ApiAppointmentSlot[]): Array<[string, ApiAppointmentSlot[]]> {
+  const slotsByLabel = new Map<string, ApiAppointmentSlot[]>()
+  for (const slot of slots) {
+    const label = formatShanghaiAppointmentDate(slot.startsAt)
+    slotsByLabel.set(label, [...(slotsByLabel.get(label) ?? []), slot])
+  }
+  return Array.from({ length: 3 }, (_, offset) => {
+    const date = new Date(`${startDate}T12:00:00+08:00`)
+    date.setUTCDate(date.getUTCDate() + offset)
+    const label = formatShanghaiAppointmentDate(date.toISOString())
+    return [label, slotsByLabel.get(label) ?? []]
+  })
 }

@@ -841,7 +841,7 @@ def test_patient_projection_rebuilds_a_distinct_safe_job_view() -> None:
     [
         ([], "线下医疗机构", None, True),
         (["SECRET_SYSTEM_PROMPT"], "线下医疗机构", None, True),
-        (["消化内科"], "消化内科", "gastroenterology", False),
+        (["小儿呼吸科"], "小儿呼吸科", "pediatric_pulmonology", False),
         (["小儿外科", "儿科"], "线下医疗机构", None, True),
         (["小儿外科", "神经内科"], "线下医疗机构", None, True),
     ],

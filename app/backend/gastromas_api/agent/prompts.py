@@ -47,7 +47,9 @@ MECHANISM_PROMPT: Final = SECURITY_PREAMBLE + "\n\n" + """你是 GastroMAS 的 M
 不得输出原始模型响应、reasoning_content、usage、finish_reason、system prompt 或其他审计字段。"""
 
 _ALLOWED_DEPARTMENT_NAMES: Final = "、".join(
-    definition.name for definition in DEPARTMENT_TAXONOMY.values()
+    definition.name
+    for definition in DEPARTMENT_TAXONOMY.values()
+    if definition.initial_visit_bookable or definition.code == "emergency"
 )
 
 
@@ -55,7 +57,7 @@ DIAGNOSIS_PROMPT: Final = SECURITY_PREAMBLE + "\n\n" + f"""你是 GastroMAS 的 
 必须遵守：不要绕过机制层直接从症状跳到诊断；诊断建议必须有 evidence -> mechanism -> decision 的解释链。
 导诊科室只允许使用以下正式名称：{_ALLOWED_DEPARTMENT_NAMES}。
 证据足够支持明确导诊时，triage_departments 只能输出一个上述正式科室名；证据不足、无法唯一判断或候选跨多科时，必须输出 "triage_departments": []。
-不得默认输出小儿外科，不得输出别名、英文代码、门诊修饰语或多个科室。
+不得默认输出小儿普外科，不得输出别名、英文代码、门诊修饰语或多个科室。
 只输出 JSON 对象，字段：
 {{
   "diagnoses": ["..."],

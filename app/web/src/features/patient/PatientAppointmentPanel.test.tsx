@@ -44,6 +44,25 @@ const options: ApiAppointmentOptions = {
   }],
 }
 
+const recommendedOptions: ApiAppointmentOptions = {
+  ...options,
+  doctors: [
+    options.doctors[0],
+    ...['叶红', '王世彪', '钱亨强', '陈曦'].map((displayName, index) => ({
+      ...options.doctors[0],
+      doctorCode: `doctor-${index + 2}`,
+      displayName,
+      slots: [
+        {
+          startsAt: `2026-08-${26 + (index % 2)}T01:30:00Z`,
+          endsAt: `2026-08-${26 + (index % 2)}T02:00:00Z`,
+          displayTime: '09:30',
+        },
+      ],
+    })),
+  ],
+}
+
 function renderPanel(configure: (service: MockTriageService) => void) {
   const service = new MockTriageService(new LocalCaseRepository(window.localStorage), { delayMs: 0 })
   configure(service)
@@ -56,22 +75,56 @@ function renderPanel(configure: (service: MockTriageService) => void) {
 }
 
 describe('PatientAppointmentPanel', () => {
+  it('shows four recommended doctors first and reveals every additional match on request', async () => {
+    renderPanel((service) => Object.assign(service, {
+      getAppointmentOptions: vi.fn().mockResolvedValue(recommendedOptions),
+    }))
+
+    expect(await screen.findByRole('heading', { name: '推荐预约医生名单' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: '钱亨强' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: '陈曦' })).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: '查看全部推荐医生（共 5 位）' }))
+
+    expect(screen.getByRole('heading', { name: '陈曦' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '收起推荐医生' })).toBeInTheDocument()
+  })
+
+  it('reveals a clicked doctor schedule grouped across the next three days', async () => {
+    renderPanel((service) => Object.assign(service, {
+      getAppointmentOptions: vi.fn().mockResolvedValue(options),
+    }))
+
+    expect(await screen.findByRole('button', { name: '未来三天排班' })).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByRole('button', { name: '09:30' })).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: '未来三天排班' }))
+
+    expect(screen.getByRole('button', { name: '未来三天排班' })).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByRole('heading', { name: '8月25日 周二' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: '8月26日 周三' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: '8月27日 周四' })).toBeInTheDocument()
+    expect(screen.getAllByText('暂无号源')).toHaveLength(2)
+    expect(screen.getByRole('button', { name: '09:30' })).toBeInTheDocument()
+  })
+
   it('loads and renders the exact department, public doctor data, tags, reason and slots', async () => {
     let resolve!: (value: ApiAppointmentOptions) => void
     renderPanel((service) => Object.assign(service, {
       getAppointmentOptions: vi.fn(() => new Promise<ApiAppointmentOptions>((next) => { resolve = next })),
     }))
 
-    expect(screen.getByText('正在获取今日可预约医生…')).toBeInTheDocument()
+    expect(screen.getByText('正在获取未来三天可预约医生…')).toBeInTheDocument()
     await act(async () => resolve(options))
 
-    expect(await screen.findByRole('heading', { name: '今天可选择的医生' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: '推荐预约医生名单' })).toBeInTheDocument()
     expect(screen.getByText('小儿科')).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: '林海' })).toBeInTheDocument()
     expect(screen.getByText('主任医师 · 儿科')).toBeInTheDocument()
     expect(screen.getByText('儿童消化')).toBeInTheDocument()
     expect(screen.getByText('擅长方向与本次就诊方向相符。')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: '查看医生公开资料' })).toHaveAttribute('href', options.doctors[0].sourceUrl)
+    fireEvent.click(screen.getByRole('button', { name: '未来三天排班' }))
     expect(screen.getByRole('button', { name: '09:30' })).toBeInTheDocument()
   })
 
@@ -82,7 +135,8 @@ describe('PatientAppointmentPanel', () => {
       createAppointment,
     }))
 
-    fireEvent.click(await screen.findByRole('button', { name: '09:30' }))
+    fireEvent.click(await screen.findByRole('button', { name: '未来三天排班' }))
+    fireEvent.click(screen.getByRole('button', { name: '09:30' }))
     fireEvent.click(screen.getByRole('button', { name: '确认预约' }))
 
     await waitFor(() => expect(createAppointment).toHaveBeenCalledWith(
@@ -104,12 +158,14 @@ describe('PatientAppointmentPanel', () => {
       })),
     }))
 
-    fireEvent.click(await screen.findByRole('button', { name: '09:30' }))
+    fireEvent.click(await screen.findByRole('button', { name: '未来三天排班' }))
+    fireEvent.click(screen.getByRole('button', { name: '09:30' }))
     fireEvent.click(screen.getByRole('button', { name: '确认预约' }))
 
     expect(await screen.findByText('该时段刚刚已被预约，请重新选择。')).toBeInTheDocument()
     expect(getAppointmentOptions).toHaveBeenCalledTimes(2)
     expect(screen.queryByRole('button', { name: '09:30' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '未来三天排班' }))
     expect(screen.getByRole('button', { name: '14:20' })).toBeInTheDocument()
   })
 
@@ -124,7 +180,8 @@ describe('PatientAppointmentPanel', () => {
       })),
     }))
 
-    fireEvent.click(await screen.findByRole('button', { name: '09:30' }))
+    fireEvent.click(await screen.findByRole('button', { name: '未来三天排班' }))
+    fireEvent.click(screen.getByRole('button', { name: '09:30' }))
     fireEvent.click(screen.getByRole('button', { name: '确认预约' }))
 
     expect(await screen.findByText('已确认：林海医生')).toBeInTheDocument()
@@ -140,7 +197,7 @@ describe('PatientAppointmentPanel', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: '重新获取号源' }))
 
-    expect(await screen.findByText('今日暂无可选择的医生号源。')).toBeInTheDocument()
+    expect(await screen.findByText('未来三天暂无可选择的医生号源。')).toBeInTheDocument()
     expect(getAppointmentOptions).toHaveBeenCalledTimes(2)
     expect(screen.queryByText(/private failure/)).not.toBeInTheDocument()
   })

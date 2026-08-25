@@ -9,118 +9,118 @@ import {
 const departmentRoutes = [
   {
     complaint: '孩子右下腹持续疼痛，怀疑阑尾炎',
-    code: 'pediatric_surgery',
-    department: '小儿外科',
-    doctors: ['刘明坤', '林宇', '黄文华', '沈勇'],
+    code: 'pediatric_general_surgery', department: '小儿普外科',
+    doctors: ['陈杰', '方一凡', '张建钦', '林宇', '刘明坤', '张炳', '黄文华', '严磊', '王允金', '张虹', '陈运培', '陈建财', '白建喜', '郑超', '林晟', '何渊彬', '洪俊杰', '陈飞', '曾林熠', '陈志强', '范建森', '谢斯琦', '陈伟明', '郑伟军'],
   },
   {
-    complaint: '孩子反复咳嗽伴食欲不佳',
-    code: 'pediatrics',
-    department: '小儿科',
-    doctors: ['叶红', '林海', '王世彪', '钱亨强'],
+    complaint: '孩子腹痛伴恶心和食欲不佳',
+    code: 'pediatrics', department: '儿科',
+    doctors: ['陈同辛', '陈玉云', '吴海霖', '杨勇辉', '庄士豪', '林翊君', '黄丽芳', '魏建行', '肖志斌', '黄思晗', '陈久鹏'],
   },
   {
-    complaint: '孩子生长发育缓慢，身高偏低',
-    code: 'child_health',
-    department: '儿童保健科',
-    doctors: ['刘秀梅', '陈曦', '肖子如', '连大华'],
+    complaint: '孩子语言发育迟缓并且注意力不集中',
+    code: 'developmental_behavioral_pediatrics', department: '发育行为儿科',
+    doctors: ['金志娟', '黄婷', '王依萍', '毛鸿杰', '陈熔', '陈鑫'],
   },
   {
-    complaint: '新生儿出生后黄疸持续',
-    code: 'neonatology',
-    department: '新生儿科',
-    doctors: ['徐颖', '王建云', '陈涵强', '杨长仪'],
+    complaint: '孩子查出先天性心脏病并有心脏杂音',
+    code: 'heart_center', department: '心脏中心',
+    doctors: ['罗凯', '王顺民', '吉炜', '戴望胜', '孙锴鹏'],
   },
   {
-    complaint: '月经不规律伴盆腔疼痛',
-    code: 'gynecology',
-    department: '妇科',
-    doctors: ['姚宝钗', '谢熙', '张白雪', '郑祥钦'],
+    complaint: '孩子排尿疼痛伴血尿',
+    code: 'pediatric_urology', department: '小儿泌尿科',
+    doctors: ['崔旭', '陈流', '陈书申', '许隆耀', '周馨玉'],
   },
   {
-    complaint: '孕晚期血压偏高，需要产科评估',
-    code: 'obstetrics', department: '产科',
-    doctors: ['卢芳', '刘兆董', '刘青闽', '陈水仙'],
+    complaint: '孩子头部外伤后怀疑颅内问题',
+    code: 'neurosurgery', department: '神经外科',
+    doctors: ['宋云海', '荆俊杰', '赵清爽', '应建彬', '张桃桃'],
   },
   {
-    complaint: '备孕一年未孕，想做生殖医学评估',
-    code: 'reproductive_medicine', department: '生殖中心',
-    doctors: ['郑备红', '徐慧灵', '廖秀花', '姜雯雯'],
-  },
-  {
-    complaint: '家族有遗传病史，需要优生咨询',
-    code: 'genetic_counseling', department: '遗传与优生门诊',
-    doctors: ['何淑琼', '林娜', '何德钦', '李丽英'],
-  },
-  {
-    complaint: '发现乳房肿块和甲状腺结节',
-    code: 'thyroid_breast_surgery', department: '甲状腺、乳腺外科',
-    doctors: ['黄晓曦', '刘瑞磊', '陈壮威'],
-  },
-  {
-    complaint: '孩子先天性唇裂，想咨询整形修复',
-    code: 'plastic_surgery', department: '整形外科',
-    doctors: ['陈敏建', '陈平'],
-  },
-  {
-    complaint: '产前筛查提示胎儿发育异常',
-    code: 'prenatal_diagnosis', department: '产前诊断中心',
-    doctors: ['薛会丽', '郭丹华', '江夏丽'],
+    complaint: '孩子反复皮疹和皮肤瘙痒',
+    code: 'dermatology', department: '皮肤科',
+    doctors: ['邓丹', '刘晓依', '杨蓓蓓', '关羽'],
   },
   {
     complaint: '孩子反复泡沫尿和眼睑浮肿',
-    code: 'pediatric_nephrology', department: '儿童肾脏病中心',
-    doctors: ['赵锋'],
+    code: 'nephrology_rheumatology_immunology', department: '肾脏/风湿免疫科',
+    doctors: ['余自华', '赵锋', '童华娟'],
+  },
+  {
+    complaint: '孩子走路跛行并且膝关节疼痛',
+    code: 'orthopedics', department: '骨科',
+    doctors: ['陈辉', '郑子兵', '林恺楠'],
+  },
+  {
+    complaint: '孩子运动发育落后需要康复训练',
+    code: 'rehabilitation', department: '康复科',
+    doctors: ['廖丽君', '丁怀利', '卢皓瀚'],
+  },
+  {
+    complaint: '新生儿出生后腹胀怀疑先天性消化道畸形',
+    code: 'neonatal_surgery', department: '新生儿外科',
+    doctors: ['刘明坤', '林云峰', '欧阳夏'],
+  },
+  {
+    complaint: '孩子烧伤后需要瘢痕修复',
+    code: 'plastic_burn_surgery', department: '整形烧伤科',
+    doctors: ['王学明', '何德荣'],
+  },
+  {
+    complaint: '孩子反复抽搐怀疑癫痫',
+    code: 'neurology', department: '神经内科',
+    doctors: ['周有峰', '胡春辉'],
+  },
+  {
+    complaint: '孩子反复咳嗽伴喘息',
+    code: 'pediatric_pulmonology', department: '小儿呼吸科',
+    doctors: ['张皓', '张智楠'],
+  },
+  {
+    complaint: '孩子不明原因贫血和淤青',
+    code: 'hematology_oncology', department: '血液肿瘤科',
+    doctors: ['尹伟民'],
+  },
+  {
+    complaint: '孩子身材矮小并有性早熟表现',
+    code: 'endocrinology_genetics_metabolism', department: '内分泌遗传代谢科',
+    doctors: ['周清'],
+  },
+  {
+    complaint: '孩子食物过敏伴荨麻疹',
+    code: 'allergy_immunology', department: '过敏免疫科',
+    doctors: ['李静晶'],
   },
   {
     complaint: '孩子反复鼻塞打鼾伴听力下降',
-    code: 'pediatric_ent', department: '小儿耳鼻喉科',
-    doctors: ['潘旭烽'],
-  },
-  {
-    complaint: '孩子查出先天性心脏病，需心外科评估',
-    code: 'pediatric_cardiac_surgery', department: '儿童心外科',
-    doctors: ['洪俊杰'],
-  },
-  {
-    complaint: '孩子胸壁凹陷，怀疑漏斗胸',
-    code: 'pediatric_thoracic_surgery', department: '儿童胸外科',
-    doctors: ['黄晋熙'],
-  },
-  {
-    complaint: '孩子走路跛行，膝关节疼痛',
-    code: 'pediatric_orthopedics', department: '小儿骨科',
-    doctors: ['陈辉', '王剑峰'],
-  },
-  {
-    complaint: '排尿疼痛伴血尿，怀疑泌尿系结石',
-    code: 'urology', department: '泌尿外科',
-    doctors: ['许隆耀'],
-  },
-  {
-    complaint: '男性不育伴性功能障碍',
-    code: 'andrology', department: '男科',
-    doctors: ['康跃凡', '李长模'],
+    code: 'otolaryngology', department: '耳鼻咽喉科',
+    doctors: ['辛渊', '焦宇', '马淑巍', '张秋韵', '游永晶', '刘馨颖', '徐青青'],
   },
   {
     complaint: '孩子视力下降，怀疑近视和弱视',
-    code: 'ophthalmology', department: '眼科',
-    doctors: ['陈金国', '周月惠'],
+    code: 'pediatric_ophthalmology', department: '小儿眼科',
+    doctors: ['方成', '沈惠玲', '张婉瑜', '黄恩纳'],
   },
   {
     complaint: '孩子牙痛伴龋齿',
-    code: 'stomatology', department: '口腔综合科',
-    doctors: ['何辉', '蔡泓贝'],
+    code: 'stomatology', department: '口腔科',
+    doctors: ['王松', '徐柳芳', '孙丽君'],
   },
   {
     complaint: '孩子反复食欲不佳，想用中医调理',
     code: 'traditional_chinese_medicine', department: '中医科',
-    doctors: ['许金榜'],
+    doctors: ['胡剑云', '黄涛'],
   },
   {
-    complaint: '慢性腰背痛，想咨询针灸治疗',
-    code: 'acupuncture', department: '针灸科',
-    doctors: ['杨娟', '游秀密', '邱展业'],
+    complaint: '孩子胸壁凹陷怀疑漏斗胸',
+    code: 'thoracic_surgery', department: '胸外科',
+    doctors: ['黄晋熙'],
+  },
+  {
+    complaint: '孩子心律不齐伴心悸',
+    code: 'cardiology', department: '心血管内科',
+    doctors: ['陈志强'],
   },
 ] as const
 
@@ -191,21 +191,28 @@ test('a formal patient selects and recovers a public same-department appointment
   const account = await createPatientResultFromComplaint(page, '孩子反复腹痛伴恶心', '小宇')
 
   await expect(page.getByText('建议科室')).toBeVisible()
-  await expect(page.getByText('小儿科', { exact: true }).first()).toBeVisible()
-  await expect(page.getByRole('heading', { name: '今天可选择的医生' })).toBeVisible()
+  await expect(page.getByText('儿科', { exact: true }).first()).toBeVisible()
+  await expect(page.getByRole('heading', { name: '推荐预约医生名单' })).toBeVisible()
   const cards = page.locator('.appointment-doctor')
   await expect(cards).toHaveCount(4)
-  await expect(page.getByRole('heading', { name: '叶红' })).toBeVisible()
-  await expect(page.getByRole('heading', { name: '林海' })).toBeVisible()
-  await expect(page.getByRole('heading', { name: '王世彪' })).toBeVisible()
-  await expect(page.getByRole('heading', { name: '钱亨强' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '陈同辛' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '陈玉云' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '吴海霖' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '杨勇辉' })).toBeVisible()
   await expect(page.locator('body')).not.toContainText('林医生')
+  await expect(page.locator('.appointment-doctor__slots')).toHaveCount(0)
 
-  const doctorWithAnotherRemainingSlot = cards.filter({
-    has: page.locator('.appointment-doctor__slots button:nth-child(2)'),
-  }).first()
-  await expect(doctorWithAnotherRemainingSlot).toBeVisible()
-  await doctorWithAnotherRemainingSlot.locator('.appointment-doctor__slots button').first().click()
+  const doctorCard = cards.filter({ has: page.getByRole('heading', { name: '陈同辛' }) })
+  await expect(doctorCard.getByRole('link', { name: '查看医生公开资料' })).toHaveAttribute(
+    'href',
+    'https://www.haodf.com/doctor/75209.html',
+  )
+  const scheduleToggle = doctorCard.getByRole('button', { name: '未来三天排班' })
+  await expect(scheduleToggle).toHaveAttribute('aria-expanded', 'false')
+  await scheduleToggle.click()
+  await expect(page.getByLabel('陈同辛未来三天排班')).toBeVisible()
+  await expect(scheduleToggle).toHaveAttribute('aria-expanded', 'true')
+  await page.getByLabel('陈同辛未来三天排班').locator('.appointment-doctor__slots button').first().click()
   await page.getByRole('button', { name: '确认预约' }).click()
   await expect(page.getByLabel('已确认预约')).toBeVisible()
   const confirmedText = (await page.getByLabel('已确认预约').innerText()).replaceAll(/\s/g, '')
@@ -258,7 +265,7 @@ test('an incomplete pediatric abdominal complaint is clarified before meaningful
   await expect(page.getByText('导诊已完成')).toBeVisible({ timeout: 20_000 })
   await expect(page.getByText('急性胃肠炎（待排）')).toBeVisible()
   await expect(page.getByText('腹部超声')).toBeVisible()
-  await expect(page.getByText('小儿科', { exact: true }).first()).toBeVisible()
+  await expect(page.getByText('儿科', { exact: true }).first()).toBeVisible()
   await expect(page.locator('.appointment-doctor')).toHaveCount(4)
 
   const caseId = page.url().match(/\/patient\/result\/([^/]+)$/)?.[1]
@@ -278,6 +285,9 @@ for (const route of departmentRoutes) {
 
     expect(result.departmentCode).toBe(route.code)
     await expect(page.getByText(route.department, { exact: true }).first()).toBeVisible()
+    if (route.doctors.length > 4) {
+      await page.getByRole('button', { name: new RegExp(`查看全部推荐医生（共 ${route.doctors.length} 位）`) }).click()
+    }
     await expect(page.locator('.appointment-doctor')).toHaveCount(route.doctors.length)
     for (const doctor of route.doctors) {
       await expect(page.getByRole('heading', { name: doctor, exact: true })).toBeVisible()

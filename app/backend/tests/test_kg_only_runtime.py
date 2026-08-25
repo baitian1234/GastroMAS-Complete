@@ -521,8 +521,8 @@ def test_kg_only_emits_only_decisions_with_bound_evidence_mechanism_paths() -> N
                     }
                 ],
             },
-            {
-                "name": "消化内科",
+                {
+                    "name": "儿科",
                 "type": "TriageDepartment",
                 "support": [
                     {
@@ -575,7 +575,7 @@ def test_kg_only_emits_only_decisions_with_bound_evidence_mechanism_paths() -> N
     )
 
     assert result.decisions.recommended_exams == ["胃镜检查"]
-    assert result.decisions.triage_departments == ["消化内科"]
+    assert result.decisions.triage_departments == ["儿科"]
     assert [path.model_dump() for path in result.decisions.reasoning_paths] == [
         {
             "evidence": ["黑便"],
@@ -586,7 +586,7 @@ def test_kg_only_emits_only_decisions_with_bound_evidence_mechanism_paths() -> N
         {
             "evidence": ["黑便"],
             "mechanism": "消化道出血状态",
-            "decision": "消化内科",
+                "decision": "儿科",
             "confidence": 1.0,
         },
     ]
@@ -698,8 +698,8 @@ def _kg_only_result_for_routes(
 @pytest.mark.parametrize(
     ("route", "expected"),
     [
-        ("儿科", "小儿科"),
-        ("胃肠外科", "胃肠外科"),
+        ("儿科", "儿科"),
+        ("胸外科", "胸外科"),
         ("急诊", "急诊科"),
     ],
 )
@@ -786,7 +786,7 @@ def test_kg_only_unbound_fake_emergency_never_overrides_bound_routine() -> None:
         unbound_routes=["急诊科"],
     )
 
-    assert result.decisions.triage_departments == ["小儿科"]
+    assert result.decisions.triage_departments == ["儿科"]
     assert all(
         path.decision != "急诊科"
         for path in result.decisions.reasoning_paths

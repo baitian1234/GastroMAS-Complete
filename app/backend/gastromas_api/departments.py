@@ -9,6 +9,8 @@ from typing import Literal, Mapping, Self, Sequence
 
 from pydantic import BaseModel, ConfigDict, model_validator
 
+from .fujian_children_hospital_catalog import PUBLIC_DEPARTMENTS
+
 
 DepartmentStatus = Literal["single", "ambiguous", "unmapped", "emergency"]
 
@@ -20,6 +22,7 @@ class DepartmentDefinition:
     code: str
     name: str
     aliases: tuple[str, ...]
+    initial_visit_bookable: bool
 
 
 class ResolvedDepartment(BaseModel):
@@ -49,66 +52,30 @@ class ResolvedDepartment(BaseModel):
         return self
 
 
-_DEPARTMENT_DEFINITIONS = (
-    DepartmentDefinition("pediatric_surgery", "小儿外科", ("小儿外科", "儿外科")),
-    DepartmentDefinition("pediatrics", "小儿科", ("小儿科", "儿科")),
-    DepartmentDefinition("child_health", "儿童保健科", ("儿童保健科",)),
-    DepartmentDefinition("neonatology", "新生儿科", ("新生儿科",)),
-    DepartmentDefinition("gynecology", "妇科", ("妇科",)),
-    DepartmentDefinition("obstetrics", "产科", ("产科",)),
+_COMPATIBILITY_ALIASES = {
+    "pediatric_general_surgery": ("小儿外科", "儿外科"),
+    "pediatrics": ("小儿科",),
+}
+
+
+_DEPARTMENT_DEFINITIONS = tuple(
     DepartmentDefinition(
-        "reproductive_medicine",
-        "生殖中心",
-        ("生殖中心", "生殖医学中心", "生殖健康中心"),
-    ),
+        code=department.code,
+        name=department.name,
+        aliases=(
+            department.name,
+            *_COMPATIBILITY_ALIASES.get(department.code, ()),
+        ),
+        initial_visit_bookable=department.initial_visit_bookable,
+    )
+    for department in PUBLIC_DEPARTMENTS
+) + (
     DepartmentDefinition(
-        "genetic_counseling",
-        "遗传与优生门诊",
-        ("遗传与优生门诊", "遗传与优生", "遗传咨询科"),
+        code="emergency",
+        name="急诊科",
+        aliases=("急诊", "急诊科"),
+        initial_visit_bookable=False,
     ),
-    DepartmentDefinition(
-        "thyroid_breast_surgery",
-        "甲状腺、乳腺外科",
-        ("甲状腺、乳腺外科", "甲状腺乳腺外科", "乳腺外科"),
-    ),
-    DepartmentDefinition("plastic_surgery", "整形外科", ("整形外科", "整形科")),
-    DepartmentDefinition(
-        "prenatal_diagnosis", "产前诊断中心", ("产前诊断中心", "产前诊断")
-    ),
-    DepartmentDefinition(
-        "pediatric_nephrology", "儿童肾脏病中心", ("儿童肾脏病中心", "儿童肾脏病科")
-    ),
-    DepartmentDefinition(
-        "pediatric_ent", "小儿耳鼻喉科", ("小儿耳鼻喉科", "儿童耳鼻喉科")
-    ),
-    DepartmentDefinition(
-        "pediatric_cardiac_surgery", "儿童心外科", ("儿童心外科", "小儿心外科")
-    ),
-    DepartmentDefinition(
-        "pediatric_thoracic_surgery", "儿童胸外科", ("儿童胸外科", "小儿胸外科")
-    ),
-    DepartmentDefinition(
-        "pediatric_orthopedics", "小儿骨科", ("小儿骨科", "儿童骨科")
-    ),
-    DepartmentDefinition("urology", "泌尿外科", ("泌尿外科",)),
-    DepartmentDefinition("andrology", "男科", ("男科",)),
-    DepartmentDefinition("ophthalmology", "眼科", ("眼科",)),
-    DepartmentDefinition("stomatology", "口腔综合科", ("口腔综合科", "口腔科")),
-    DepartmentDefinition(
-        "traditional_chinese_medicine", "中医科", ("中医科",)
-    ),
-    DepartmentDefinition("acupuncture", "针灸科", ("针灸科",)),
-    DepartmentDefinition("critical_care", "重症医学科", ("重症医学科", "重症科")),
-    DepartmentDefinition(
-        "gastroenterology",
-        "消化内科",
-        ("消化内科", "消化科", "消化专科"),
-    ),
-    DepartmentDefinition("general_surgery", "普通外科", ("普通外科", "普外科")),
-    DepartmentDefinition("gastrointestinal_surgery", "胃肠外科", ("胃肠外科",)),
-    DepartmentDefinition("hepatobiliary_surgery", "肝胆外科", ("肝胆外科",)),
-    DepartmentDefinition("colorectal_surgery", "肛肠外科", ("肛肠外科", "结直肠外科")),
-    DepartmentDefinition("emergency", "急诊科", ("急诊", "急诊科")),
 )
 
 

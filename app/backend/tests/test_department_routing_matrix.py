@@ -41,44 +41,44 @@ AGENT_PRODUCTION_MATRIX = (
     SyntheticRoutingCase(
         "反复右下腹痛伴呕吐",
         "12小时前开始，行走时加重",
-        ("小儿外科",),
+        ("小儿普外科",),
         "routine",
-        "pediatric_surgery",
+        "pediatric_general_surgery",
     ),
     SyntheticRoutingCase(
         "反复咳嗽伴发热",
         "三天来食欲减退，无急腹症表现",
-        ("小儿科",),
+        ("儿科",),
         "routine",
         "pediatrics",
     ),
     SyntheticRoutingCase(
-        "生长发育偏离",
-        "近半年身高体重增长缓慢，需要保健评估",
-        ("儿童保健科",),
+        "语言发育迟缓",
+        "近半年语言进步缓慢并伴注意力不集中",
+        ("发育行为儿科",),
         "routine",
-        "child_health",
+        "developmental_behavioral_pediatrics",
     ),
     SyntheticRoutingCase(
-        "新生儿黄疸与喂养困难",
-        "出生7天，近两日吸奶量减少",
-        ("新生儿科",),
+        "新生儿腹胀与呕吐",
+        "出生7天，疑似先天性消化道畸形",
+        ("新生儿外科",),
         "routine",
-        "neonatology",
+        "neonatal_surgery",
     ),
     SyntheticRoutingCase(
-        "月经异常伴盆腔不适",
-        "连续两个周期经期延长，伴下腹坠胀",
-        ("妇科",),
+        "反复皮疹伴瘙痒",
+        "接触刺激物后明显加重",
+        ("皮肤科",),
         "routine",
-        "gynecology",
+        "dermatology",
     ),
     SyntheticRoutingCase(
-        "成人黑便伴上腹不适",
-        "黑便两次，无明显右下腹压痛",
-        ("消化内科",),
+        "反复咳嗽伴喘息",
+        "三天来夜间咳嗽明显，无急腹症表现",
+        ("小儿呼吸科",),
         "routine",
-        "gastroenterology",
+        "pediatric_pulmonology",
     ),
     SyntheticRoutingCase(
         "突发剧烈腹痛伴意识模糊",
@@ -232,8 +232,8 @@ def test_distinct_agent_complaints_do_not_collapse_to_pediatric_surgery() -> Non
             urgency=case.urgency,
         ).code
 
-    assert results["反复右下腹痛伴呕吐"] == "pediatric_surgery"
-    assert results["月经异常伴盆腔不适"] == "gynecology"
+    assert results["反复右下腹痛伴呕吐"] == "pediatric_general_surgery"
+    assert results["反复皮疹伴瘙痒"] == "dermatology"
     assert len(set(results.values())) > 2
 
 
@@ -249,7 +249,7 @@ KG_PRODUCTION_MATRIX = (
     SyntheticRoutingCase(
         "跨科症状",
         "图谱同时返回两个科室",
-        ("小儿外科", "妇科"),
+        ("小儿普外科", "皮肤科"),
         "routine",
         None,
     ),
@@ -359,19 +359,19 @@ def test_distinct_kg_complaints_do_not_collapse_to_pediatric_surgery() -> None:
             urgency=case.urgency,
         ).code
 
-    assert results["反复右下腹痛伴呕吐"] == "pediatric_surgery"
+    assert results["反复右下腹痛伴呕吐"] == "pediatric_general_surgery"
     assert results["反复咳嗽伴发热"] == "pediatrics"
-    assert results["月经异常伴盆腔不适"] == "gynecology"
+    assert results["反复皮疹伴瘙痒"] == "dermatology"
     assert len(set(results.values())) > 2
 
 
 CONSUMER_MATRIX = (
     (("儿科",), "routine", "pediatrics"),
     (("小儿科", "儿科"), "routine", "pediatrics"),
-    (("胃肠外科",), "routine", "gastrointestinal_surgery"),
-    (("小儿外科", "妇科"), "routine", None),
+    (("胸外科",), "routine", "thoracic_surgery"),
+    (("小儿普外科", "皮肤科"), "routine", None),
     (("未知科室",), "routine", None),
-    (("小儿外科",), "emergency", "emergency"),
+    (("小儿普外科",), "emergency", "emergency"),
 )
 
 

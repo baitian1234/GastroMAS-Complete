@@ -22,7 +22,7 @@ from .appointment_catalog import (
     AppointmentDoctorCatalogEntry,
     MatchedAppointmentDoctor,
     build_catalog_match,
-    generate_daily_slots,
+    generate_upcoming_slots,
 )
 from .assembler import ProjectionAssembler
 from .auth import AuthError, PatientPrincipal
@@ -111,7 +111,7 @@ class AppointmentService:
                 resolved = self._available_department(patient_view)
                 occupied = self.repository.list_occupied_appointment_slots(
                     starts_at=self._local_day_start(now),
-                    ends_at=self._local_day_end(now),
+                    ends_at=self._local_day_end(now, days=3),
                     connection=connection,
                 )
         except ProblemException:
@@ -323,11 +323,15 @@ class AppointmentService:
         if (
             patient_view.analysis_status != "succeeded"
             or patient_view.urgency == "emergency"
-            or patient_view.department_code in {None, "emergency", "critical_care"}
+            or patient_view.department_code in {None, "emergency"}
         ):
             raise ProblemException("APPOINTMENT_NOT_AVAILABLE")
         definition = DEPARTMENT_TAXONOMY.get(patient_view.department_code)
-        if definition is None or patient_view.department != definition.name:
+        if (
+            definition is None
+            or not definition.initial_visit_bookable
+            or patient_view.department != definition.name
+        ):
             raise ProblemException("APPOINTMENT_NOT_AVAILABLE")
         return ResolvedDepartment(
             code=definition.code,
@@ -357,7 +361,7 @@ class AppointmentService:
         slot = next(
             (
                 item
-                for item in generate_daily_slots(doctor, now=now)
+                for item in generate_upcoming_slots(doctor, now=now, days=3)
                 if item.starts_at == starts_at
             ),
             None,
@@ -504,5 +508,5 @@ class AppointmentService:
         return datetime.combine(local.date(), time.min, tzinfo=_SHANGHAI).astimezone(UTC)
 
     @classmethod
-    def _local_day_end(cls, now: datetime) -> datetime:
-        return cls._local_day_start(now) + timedelta(days=1)
+    def _local_day_end(cls, now: datetime, *, days: int = 1) -> datetime:
+        return cls._local_day_start(now) + timedelta(days=days)

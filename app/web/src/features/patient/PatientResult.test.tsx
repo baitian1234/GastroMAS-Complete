@@ -233,7 +233,7 @@ describe('PatientResult', () => {
     })
 
     const advice = await screen.findByRole('heading', { name: '供就医沟通参考' })
-    const booking = await screen.findByRole('heading', { name: '今天可选择的医生' })
+    const booking = await screen.findByRole('heading', { name: '推荐预约医生名单' })
     expect(advice.compareDocumentPosition(booking) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(document.body.textContent).not.toMatch(/Demo|demo|演示|模拟|非医院真实号源|真实挂号|不是真实号源|不会进入真实挂号系统/)
   })

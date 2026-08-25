@@ -36,7 +36,7 @@ NOW = datetime(2026, 8, 24, 0, 1, tzinfo=SHANGHAI)
 def _analysis(
     case_id: str,
     *,
-    departments: tuple[str, ...] = ("小儿外科",),
+    departments: tuple[str, ...] = ("小儿普外科",),
     review: bool = False,
 ) -> AnalysisResult:
     actions = CriticActions(
@@ -225,7 +225,7 @@ def test_patient_safe_emergency_projection_closes_appointment_gate(
         _service(repository).get_options(case_id, _principal(patient_id))
 
 
-def test_recognized_department_without_catalog_returns_stable_empty_options(
+def test_support_department_is_not_available_for_initial_visit_booking(
     tmp_path: Path,
 ) -> None:
     repository = Repository(tmp_path / "empty-catalog.sqlite3")
@@ -233,15 +233,11 @@ def test_recognized_department_without_catalog_returns_stable_empty_options(
     case_id = _seed_case(
         repository,
         patient_id,
-        analysis=_analysis(str(uuid4()), departments=("消化内科",)),
+        analysis=_analysis(str(uuid4()), departments=("超声科",)),
     )
 
-    options = _service(repository).get_options(case_id, _principal(patient_id))
-
-    assert options.department.code == "gastroenterology"
-    assert options.department.name == "消化内科"
-    assert options.doctors == []
-    assert options.appointment is None
+    with pytest.raises(ProblemException, match="APPOINTMENT_NOT_AVAILABLE"):
+        _service(repository).get_options(case_id, _principal(patient_id))
 
 
 def test_options_only_expose_same_department_public_catalog_and_remaining_slots(
@@ -256,19 +252,58 @@ def test_options_only_expose_same_department_public_catalog_and_remaining_slots(
     expected_codes = {
         doctor.doctor_code
         for doctor in APPOINTMENT_DOCTOR_CATALOG
-        if doctor.department_code == "pediatric_surgery"
+        if doctor.department_code == "pediatric_general_surgery"
     }
 
     assert options.date.isoformat() == "2026-08-24"
     assert options.timezone == SHANGHAI_TIMEZONE
     assert options.department.model_dump() == {
-        "code": "pediatric_surgery", "name": "小儿外科",
+        "code": "pediatric_general_surgery", "name": "小儿普外科",
     }
     assert options.visit_direction == "急性阑尾炎（待排除）"
     assert public_codes <= expected_codes
     assert public_codes
-    assert all(doctor.department_name == "小儿外科" for doctor in options.doctors)
+    assert all(doctor.department_name == "小儿普外科" for doctor in options.doctors)
     assert all(slot.starts_at > NOW for doctor in options.doctors for slot in doctor.slots)
+
+
+def test_options_include_and_accept_slots_across_the_next_three_local_days(
+    tmp_path: Path,
+) -> None:
+    repository = Repository(tmp_path / "three-day-slots.sqlite3")
+    patient_id = _create_patient(repository, "51")
+    case_id = _seed_case(repository, patient_id, analysis=_analysis(str(uuid4())))
+    service = _service(repository)
+    principal = _principal(patient_id)
+
+    options = service.get_options(case_id, principal)
+    local_dates = {
+        slot.starts_at.astimezone(SHANGHAI).date()
+        for doctor in options.doctors
+        for slot in doctor.slots
+    }
+    later_slot = next(
+        (doctor, slot)
+        for doctor in options.doctors
+        for slot in doctor.slots
+        if slot.starts_at.astimezone(SHANGHAI).date() > NOW.date()
+    )
+
+    assert local_dates <= {
+        NOW.date(),
+        NOW.date() + timedelta(days=1),
+        NOW.date() + timedelta(days=2),
+    }
+    assert len(local_dates) >= 2
+    doctor, slot = later_slot
+    created = service.create_appointment(
+        case_id,
+        principal,
+        doctor_code=doctor.doctor_code,
+        starts_at=slot.starts_at,
+        idempotency_key="appointment-three-day-slot-0001",
+    )
+    assert created.appointment.starts_at == slot.starts_at
 
 
 def test_creation_idempotency_and_existing_intent_status_semantics(tmp_path: Path) -> None:
@@ -603,7 +638,7 @@ def test_concurrent_same_case_different_slots_persists_exactly_one_intent(
 
 def test_catalog_reference_slot_used_by_service_is_deterministic() -> None:
     expected = build_catalog_match(
-        "pediatric_surgery",
+        "pediatric_general_surgery",
         ["急性阑尾炎（待排除）"],
         now=NOW,
     )

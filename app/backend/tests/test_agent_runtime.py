@@ -135,13 +135,13 @@ class FakeProvider:
                 diagnoses=["待医生评估的消化系统炎症性疾病"],
                 differential_diagnoses=["功能性胃肠病"],
                 recommended_exams=["腹部查体"],
-                management=["尽快消化内科就诊"],
-                triage_departments=["消化内科"],
+                management=["尽快儿科就诊"],
+                triage_departments=["儿科"],
                 reasoning_paths=[
                     ReasoningPath(
                         evidence=["腹痛"],
                         mechanism="炎症活动状态",
-                        decision="消化内科就诊",
+                        decision="儿科就诊",
                         confidence=0.7,
                     )
                 ],
@@ -532,23 +532,24 @@ def test_diagnosis_prompt_requires_one_canonical_department_or_empty() -> None:
     prompt = STAGE_PROMPTS["diagnosis"]
 
     for department in (
-        "小儿外科",
-        "小儿科",
-        "儿童保健科",
-        "新生儿科",
-        "妇科",
-        "消化内科",
-        "普通外科",
-        "胃肠外科",
-        "肝胆外科",
-        "肛肠外科",
+        "小儿普外科",
+        "儿科",
+        "发育行为儿科",
+        "神经外科",
+        "皮肤科",
+        "小儿呼吸科",
+        "耳鼻咽喉科",
+        "胸外科",
+        "心血管内科",
         "急诊科",
     ):
         assert department in prompt
     assert "只能输出一个" in prompt
     assert "证据不足" in prompt
     assert '"triage_departments": []' in prompt
-    assert "不得默认输出小儿外科" in prompt
+    assert "不得默认输出小儿普外科" in prompt
+    assert "护理部" not in prompt
+    assert "超声科" not in prompt
 
 
 def _runtime_with_diagnosis_departments(
@@ -580,9 +581,9 @@ def _runtime_with_diagnosis_departments(
     ("produced", "expected"),
     [
         ([], []),
-        (["小儿外科"], ["小儿外科"]),
-        (["儿科"], ["小儿科"]),
-        (["（妇科）"], ["妇科"]),
+        (["小儿外科"], ["小儿普外科"]),
+        (["儿科"], ["儿科"]),
+        (["（皮肤科）"], ["皮肤科"]),
         (["急诊"], ["急诊科"]),
     ],
 )

@@ -2011,11 +2011,11 @@ def test_intermediate_runtime_payload_and_claim_token_are_not_persisted_or_logge
 @pytest.mark.parametrize(
     ("route", "expected_department"),
     [
-        ("胃肠外科", "gastrointestinal_surgery"),
+        ("胸外科", "thoracic_surgery"),
         ("小儿科", "pediatrics"),
-        ("儿童保健科", "child_health"),
-        ("新生儿科", "neonatology"),
-        ("妇科", "gynecology"),
+        ("发育行为儿科", "developmental_behavioral_pediatrics"),
+        ("新生儿外科", "neonatal_surgery"),
+        ("皮肤科", "dermatology"),
         ("pediatrics", "general_medicine"),
         ("小儿外科专家门诊", "general_medicine"),
     ],

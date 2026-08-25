@@ -461,7 +461,7 @@ class AppointmentDoctorView(ApiResponseContract):
     title: str = Field(min_length=1, max_length=120)
     department_name: str = Field(min_length=1, max_length=120)
     bio: str = Field(min_length=1, max_length=2_000)
-    specialty_tags: list[str] = Field(min_length=1, max_length=3)
+    specialty_tags: list[str] = Field(default_factory=list, max_length=3)
     match_reason: str = Field(min_length=1, max_length=500)
     source_url: str = Field(min_length=1, max_length=2_000)
     slots: list[AppointmentSlotView] = Field(min_length=1, max_length=64)
@@ -493,7 +493,7 @@ class AppointmentOptionsView(ApiResponseContract):
     timezone: Literal["Asia/Shanghai"] = "Asia/Shanghai"
     department: AppointmentDepartmentView
     visit_direction: str | None = Field(default=None, max_length=300)
-    doctors: list[AppointmentDoctorView] = Field(default_factory=list, max_length=20)
+    doctors: list[AppointmentDoctorView] = Field(default_factory=list, max_length=128)
     appointment: AppointmentView | None = None
 
 

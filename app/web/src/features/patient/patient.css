@@ -818,15 +818,52 @@
 }
 .appointment-doctor h3 { margin: 0; font-size: 19px; }
 .appointment-doctor header p { margin: 5px 0 0; color: var(--color-muted); font-size: 13px; }
+.appointment-doctor > header > strong { margin-left: auto; padding: 4px 8px; border-radius: 999px; background: #eef7f2; color: #297a51; font-size: 12px; white-space: nowrap; }
 .appointment-doctor__bio { min-height: 48px; margin: 18px 0 12px; color: var(--color-text); font-size: 14px; line-height: 1.7; }
 .appointment-doctor__tags { display: flex; flex-wrap: wrap; gap: 7px; }
 .appointment-doctor__tags span { padding: 4px 9px; border-radius: 999px; background: #edf5ff; color: #356da8; font-size: 12px; }
 .appointment-doctor__reason { margin: 16px 0; padding: 12px 13px; border-left: 3px solid #85afe1; background: #f6f9fd; color: var(--color-muted); font-size: 13px; line-height: 1.65; }
 .appointment-doctor__reason strong { color: #526a83; }
-.appointment-doctor > a { color: var(--color-primary); font-size: 13px; text-underline-offset: 4px; }
-.appointment-doctor__slots { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--color-hairline); }
+.appointment-doctor__actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.appointment-doctor__actions a { color: var(--color-primary); font-size: 13px; text-underline-offset: 4px; }
+.appointment-doctor__actions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-height: 36px;
+  padding: 7px 12px;
+  border: 1px solid #b8d3ee;
+  border-radius: 8px;
+  background: #f2f8fe;
+  color: #236fba;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 160ms ease, border-color 160ms ease, box-shadow 160ms ease;
+}
+.appointment-doctor__actions button:hover { border-color: #8eb9e4; background: #e8f3fd; box-shadow: 0 2px 8px rgb(35 111 186 / 12%); }
+.appointment-doctor__actions button:focus-visible { outline: 3px solid rgb(35 111 186 / 22%); outline-offset: 2px; }
+.appointment-doctor__chevron {
+  width: 8px;
+  height: 8px;
+  margin-top: -4px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(45deg);
+  transition: margin 160ms ease, transform 160ms ease;
+}
+.appointment-doctor__actions button[aria-expanded="true"] .appointment-doctor__chevron { margin-top: 4px; transform: rotate(225deg); }
+.appointment-doctor__schedule { display: grid; gap: 14px; margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--color-hairline); }
+.appointment-doctor__schedule section { display: grid; grid-template-columns: 110px minmax(0, 1fr); align-items: start; gap: 12px; }
+.appointment-doctor__schedule h4 { margin: 9px 0 0; color: #526a83; font-size: 13px; }
+.appointment-doctor__slots { display: flex; flex-wrap: wrap; gap: 8px; }
+.appointment-doctor__no-slots { padding: 9px 0; color: var(--color-muted); font-size: 13px; }
 .appointment-doctor__slots button { min-width: 60px; min-height: 38px; padding: 6px 10px; border: 1px solid #bfd0e2; border-radius: 6px; background: #fff; color: #46627e; font: inherit; cursor: pointer; }
 .appointment-doctor__slots button[aria-pressed="true"] { border-color: var(--color-primary); background: var(--color-primary); color: #fff; }
+.patient-appointment__more { display: flex; justify-content: center; margin-top: 18px; }
 
 .patient-appointment__confirmation,
 .patient-appointment__confirmed {
