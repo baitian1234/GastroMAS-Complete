@@ -6,6 +6,7 @@ import { useTriageService } from '../../app/serviceContext'
 import { Button } from '../../ui/Button'
 import { InlineNotice } from '../../ui/InlineNotice'
 import { appendVoiceTranscript } from './appendVoiceTranscript'
+import { serializeClarificationSelection, toggleClarificationOption } from './clarificationOptions'
 import { useVoiceRecorder, type RecordedAudio } from './useVoiceRecorder'
 
 type AnswerValue = string | string[]
@@ -103,12 +104,10 @@ export function PatientClarificationChat() {
     setError(null)
   }
 
-  const toggleMultiAnswer = (promptId: string, option: string, checked: boolean) => {
+  const toggleMultiAnswer = (promptId: string, option: string, checked: boolean, options: string[]) => {
     setAnswers((current) => {
       const selected = Array.isArray(current[promptId]) ? current[promptId] : []
-      const next = checked
-        ? [...selected.filter((item) => item !== option), option]
-        : selected.filter((item) => item !== option)
+      const next = toggleClarificationOption(selected, option, checked, options)
       return { ...current, [promptId]: next }
     })
     setError(null)
@@ -184,7 +183,7 @@ export function PatientClarificationChat() {
                 <PromptAnswer
                   disabled={saving || clarificationSaved}
                   onChange={(value) => updateAnswer(prompt.id, value)}
-                  onToggle={(option, checked) => toggleMultiAnswer(prompt.id, option, checked)}
+                  onToggle={(option, checked) => toggleMultiAnswer(prompt.id, option, checked, prompt.options)}
                   prompt={prompt}
                   value={answers[prompt.id]}
                 />
@@ -304,26 +303,6 @@ function PromptAnswer({
     )
   }
 
-  if (prompt.expects === 'single') {
-    return (
-      <fieldset className="patient-clarification__options" disabled={disabled}>
-        <legend>请选择一项</legend>
-        {prompt.options.map((option) => (
-          <label key={option}>
-            <input
-              checked={value === option}
-              name={prompt.id}
-              onChange={() => onChange(option)}
-              type="radio"
-              value={option}
-            />
-            <span>{option}</span>
-          </label>
-        ))}
-      </fieldset>
-    )
-  }
-
   const selected = Array.isArray(value) ? value : []
   return (
     <fieldset className="patient-clarification__options" disabled={disabled}>
@@ -347,7 +326,7 @@ function buildAnswers(prompts: ApiFollowUpPrompt[], draft: AnswerDraft) {
   const answers = prompts.map((prompt) => {
     const value = draft[prompt.id]
     const normalized = Array.isArray(value)
-      ? value.map((item) => item.trim()).filter(Boolean).join('、')
+      ? serializeClarificationSelection(prompt.options, value.map((item) => item.trim()).filter(Boolean))
       : typeof value === 'string' ? value.trim() : ''
     return { promptId: prompt.id, value: normalized }
   })

@@ -132,14 +132,16 @@ describe('PatientClarificationChat', () => {
     voiceHarness.complete = null
   })
 
-  it('restores the latest prompts and submits every free-text, single and multi answer together', async () => {
+  it('renders legacy single prompts as checkboxes and submits multiple choices in model order', async () => {
     const user = userEvent.setup()
     const service = renderClarification()
 
     expect(await screen.findByText('这种不舒服持续多久了？')).toBeInTheDocument()
     expect(service.assessCriticalCase).not.toHaveBeenCalled()
     await user.type(screen.getByLabelText('这种不舒服持续多久了？的回答'), '三天')
-    await user.click(screen.getByRole('radio', { name: '上腹' }))
+    expect(screen.queryByRole('radio')).not.toBeInTheDocument()
+    await user.click(screen.getByRole('checkbox', { name: '下腹' }))
+    await user.click(screen.getByRole('checkbox', { name: '上腹' }))
     await user.click(screen.getByRole('checkbox', { name: '恶心' }))
     await user.click(screen.getByRole('checkbox', { name: '发热' }))
     await user.click(screen.getByRole('button', { name: '提交补充信息' }))
@@ -147,7 +149,7 @@ describe('PatientClarificationChat', () => {
     await waitFor(() => expect(service.saveClarification).toHaveBeenCalledWith(CASE_ID, {
       answers: [
         { promptId: 'duration', value: '三天' },
-        { promptId: 'location', value: '上腹' },
+        { promptId: 'location', value: '上腹、下腹' },
         { promptId: 'associated', value: '恶心、发热' },
       ],
     }))

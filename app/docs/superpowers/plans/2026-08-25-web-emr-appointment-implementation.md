@@ -276,14 +276,14 @@
 - Modify: `app/web/src/features/patient/PatientClarificationChat.tsx`
 - Modify: `app/web/src/features/patient/PatientClarificationChat.test.tsx`
 
-- [ ] Before editing, inspect the current branch diff around PatientClarificationChat and preserve any collaborator changes to round limits, stop controls, navigation, restore, reassessment, and end-state handling.
-- [ ] Write failing pure-function tests for 1, 2, 7, and 12 options; original model order independent of click order; exact exclusive labels; exclusive-to-normal and normal-to-exclusive transitions; multiple exclusive labels mutually exclusive; and “无力” remaining a normal combinable symptom.
-- [ ] Write failing component tests proving an old `expects="single"` option prompt renders checkboxes and accepts two answers, an empty selection cannot submit, and `options.length===0` preserves free text and voice.
-- [ ] Run the focused tests and confirm failure on current radio/single behavior.
-- [ ] Implement exact exclusive-label helpers and normalize selected values through `prompt.options` before joining with `、`.
-- [ ] Change only option drafts/render/build behavior. Do not modify `round`, `maxRounds`, `sufficient`, restore, reassessment, patient-stop, model-end, or analysis navigation logic.
-- [ ] Run `npm run test:run -- src/features/patient/clarificationOptions.test.ts src/features/patient/PatientClarificationChat.test.tsx src/features/patient/patient-flow.test.tsx` and confirm green.
-- [ ] Run `npm run typecheck`, `npm run lint`, `git diff --check`, and commit `feat: allow multiple clarification choices`.
+- [x] Before editing, inspect the current branch diff around PatientClarificationChat and preserve any collaborator changes to round limits, stop controls, navigation, restore, reassessment, and end-state handling.
+- [x] Write failing pure-function tests for 1, 2, 7, and 12 options; original model order independent of click order; exact exclusive labels; exclusive-to-normal and normal-to-exclusive transitions; multiple exclusive labels mutually exclusive; and “无力” remaining a normal combinable symptom.
+- [x] Write failing component tests proving an old `expects="single"` option prompt renders checkboxes and accepts two answers, an empty selection cannot submit, and `options.length===0` preserves free text and voice.
+- [x] Run the focused tests and confirm failure on current radio/single behavior.
+- [x] Implement exact exclusive-label helpers and normalize selected values through `prompt.options` before joining with `、`.
+- [x] Change only option drafts/render/build behavior. Do not modify `round`, `maxRounds`, `sufficient`, restore, reassessment, patient-stop, model-end, or analysis navigation logic.
+- [x] Run `npm run test:run -- src/features/patient/clarificationOptions.test.ts src/features/patient/PatientClarificationChat.test.tsx src/features/patient/patient-flow.test.tsx` and confirm green.
+- [x] Run `npm run typecheck`, `npm run lint`, `git diff --check`, and commit `feat: allow multiple clarification choices`.
 
 ## Task 11: Real Chromium end-to-end and visual acceptance
 
