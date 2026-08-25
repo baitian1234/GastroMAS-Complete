@@ -108,7 +108,7 @@ describe('PatientAppointmentPanel', () => {
     expect(screen.getByRole('button', { name: '09:30' })).toBeInTheDocument()
   })
 
-  it('loads and renders the exact department, public doctor data, tags, reason and slots', async () => {
+  it('renders public doctor data and slots without a match-reason block', async () => {
     let resolve!: (value: ApiAppointmentOptions) => void
     renderPanel((service) => Object.assign(service, {
       getAppointmentOptions: vi.fn(() => new Promise<ApiAppointmentOptions>((next) => { resolve = next })),
@@ -122,7 +122,8 @@ describe('PatientAppointmentPanel', () => {
     expect(screen.getByRole('heading', { name: '林海' })).toBeInTheDocument()
     expect(screen.getByText('主任医师 · 儿科')).toBeInTheDocument()
     expect(screen.getByText('儿童消化')).toBeInTheDocument()
-    expect(screen.getByText('擅长方向与本次就诊方向相符。')).toBeInTheDocument()
+    expect(screen.queryByText('匹配理由：')).not.toBeInTheDocument()
+    expect(screen.queryByText('擅长方向与本次就诊方向相符。')).not.toBeInTheDocument()
     expect(screen.getByRole('link', { name: '查看医生公开资料' })).toHaveAttribute('href', options.doctors[0].sourceUrl)
     fireEvent.click(screen.getByRole('button', { name: '未来三天排班' }))
     expect(screen.getByRole('button', { name: '09:30' })).toBeInTheDocument()

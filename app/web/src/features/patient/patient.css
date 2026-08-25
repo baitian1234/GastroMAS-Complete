@@ -822,8 +822,6 @@
 .appointment-doctor__bio { min-height: 48px; margin: 18px 0 12px; color: var(--color-text); font-size: 14px; line-height: 1.7; }
 .appointment-doctor__tags { display: flex; flex-wrap: wrap; gap: 7px; }
 .appointment-doctor__tags span { padding: 4px 9px; border-radius: 999px; background: #edf5ff; color: #356da8; font-size: 12px; }
-.appointment-doctor__reason { margin: 16px 0; padding: 12px 13px; border-left: 3px solid #85afe1; background: #f6f9fd; color: var(--color-muted); font-size: 13px; line-height: 1.65; }
-.appointment-doctor__reason strong { color: #526a83; }
 .appointment-doctor__actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
 .appointment-doctor__actions a { color: var(--color-primary); font-size: 13px; text-underline-offset: 4px; }
 .appointment-doctor__actions button {

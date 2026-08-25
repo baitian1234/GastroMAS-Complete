@@ -148,7 +148,6 @@ function DoctorCard({
     <header><span aria-hidden="true">{doctor.displayName.slice(0, 1)}</span><div><h3>{doctor.displayName}</h3><p>{doctor.title} · {doctor.departmentName}</p></div>{preferred && <strong>优先推荐</strong>}</header>
     <p className="appointment-doctor__bio">{doctor.bio}</p>
     <div className="appointment-doctor__tags">{doctor.specialtyTags.map((tag) => <span key={tag}>{tag}</span>)}</div>
-    <p className="appointment-doctor__reason"><strong>匹配理由：</strong>{doctor.matchReason}</p>
     <div className="appointment-doctor__actions">
       <a href={doctor.sourceUrl} target="_blank" rel="noreferrer">查看医生公开资料</a>
       <button aria-expanded={expanded} type="button" onClick={onToggle}>
