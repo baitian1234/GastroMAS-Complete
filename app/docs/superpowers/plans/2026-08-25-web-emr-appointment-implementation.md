@@ -312,18 +312,26 @@
 - [ ] Inspect all five department groups and all twenty doctors for exact name, title, formal department, public specialty summary, match reason, and remaining time display; confirm no specialty label is presented as a fabricated formal department.
 - [x] Verify the doctor outer shell/button styling is unchanged and the patient page contains no forbidden demo disclaimer.
 - [x] Save ordinary diagnostic screenshots only when useful; do not create a pixel baseline or new gate.
-- [ ] Run `git diff --check` and commit `test: cover emr routing and appointments end to end`.
+- [x] Run `git diff --check` and commit `test: cover emr routing and appointments end to end`.
 
 ## Task 12: Full verification, review, and handoff
 
-- [ ] Run all focused backend tests added or modified by this plan.
-- [ ] Run `app/backend/.venv/bin/pytest -q app/backend/tests`. If the documented missing KG artifact remains the only failure source, record the exact fresh counts and do not describe the full suite as passing.
-- [ ] Run `npm run test:run`, `npm run typecheck`, `npm run lint`, and `npm run build` in `app/web`.
-- [ ] Run `npm run test:e2e` with real Chromium after the final build.
-- [ ] Inspect `git status --short`, `git diff --check`, `git diff --stat`, and the complete branch diff from `8255d3a`.
-- [ ] Search the frontend for `Demo`, `demo`, `演示`, `模拟`, `非医院真实号源`, `真实挂号`, `不是真实号源`, `不会进入真实挂号系统`, and internal assignment rendering in the patient result path.
-- [ ] Search the diff for accidental edits to dynamic follow-up-round/stop/end logic, doctor shell/button/navigation classes, authentication, and existing safety controls.
-- [ ] Conduct a specification review against every acceptance item in the approved full design and a separate code-quality/security review. Resolve all findings and rerun affected tests.
-- [ ] Run the reviewed synthetic complaint matrix in the target KG/index/model environment when its required artifacts and credentials are available. If unavailable, identify this as the one external-environment verification still outstanding; do not silently substitute fixtures.
-- [ ] Update relevant project documentation only where behavior or setup actually changed. Do not add a baseline, gate, hash, or contract freeze.
-- [ ] Finish with the branch-completion workflow: report commits, verified commands/results, known external-artifact limitation, and safe integration options. Do not merge, push, deploy, or delete the worktree without the user's explicit choice.
+- [x] Run all focused backend tests added or modified by this plan.
+- [x] Run `app/backend/.venv/bin/pytest -q app/backend/tests`. If the documented missing KG artifact remains the only failure source, record the exact fresh counts and do not describe the full suite as passing.
+- [x] Run `npm run test:run`, `npm run typecheck`, `npm run lint`, and `npm run build` in `app/web`.
+- [x] Run `npm run test:e2e` with real Chromium after the final build.
+- [x] Inspect `git status --short`, `git diff --check`, `git diff --stat`, and the complete branch diff from `8255d3a`.
+- [x] Search the frontend for `Demo`, `demo`, `演示`, `模拟`, `非医院真实号源`, `真实挂号`, `不是真实号源`, `不会进入真实挂号系统`, and internal assignment rendering in the patient result path.
+- [x] Search the diff for accidental edits to dynamic follow-up-round/stop/end logic, doctor shell/button/navigation classes, authentication, and existing safety controls.
+- [x] Conduct a specification review against every acceptance item in the approved full design and a separate code-quality/security review. Resolve all findings and rerun affected tests.
+- [x] Run the reviewed synthetic complaint matrix in the target KG/index/model environment when its required artifacts and credentials are available. If unavailable, identify this as the one external-environment verification still outstanding; do not silently substitute fixtures.
+- [x] Update relevant project documentation only where behavior or setup actually changed. Do not add a baseline, gate, hash, or contract freeze.
+- [x] Finish with the branch-completion workflow: report commits, verified commands/results, known external-artifact limitation, and safe integration options. Do not merge, push, deploy, or delete the worktree without the user's explicit choice.
+
+### Final verification evidence (2026-08-25)
+
+- Focused backend feature set: `364 passed`.
+- Full backend suite: `1094 passed, 2 skipped, 16 failed, 79 errors`; every failure/error is caused by the intentionally unshipped `app/backend/data/kg` snapshot. The full backend suite is therefore not reported as passing.
+- Frontend: `43` Vitest files and `242` tests passed; typecheck, lint, and production build passed.
+- Real Chromium: `17 passed`, covering five configured complaint-to-department routes, twenty-doctor department isolation, appointment refresh/logout-login recovery, doctor workflow, concurrency recovery, and five responsive viewports.
+- Target KG/index/model routing validation remains the only external-environment verification outstanding because those artifacts and credentials are unavailable in this worktree. Deterministic E2E runtime coverage is explicitly test-only and is not presented as a substitute for that target environment.
