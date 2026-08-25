@@ -5,6 +5,7 @@ import type { DoctorCaseView } from '../../domain/triage/types'
 import { Button } from '../../ui/Button'
 import { EvidenceDrawer } from './EvidenceDrawer'
 import { FeedbackDialog } from './FeedbackDialog'
+import { DoctorMedicalRecord } from './DoctorMedicalRecord'
 
 function copyBySelection(text: string): boolean {
   const field = document.createElement('textarea')
@@ -83,9 +84,11 @@ export function AssessmentPlan({
           <div className="assessment-copy"><Button variant="secondary" onClick={copy}>复制接诊结论</Button><small aria-live="polite" className={`assessment-copy__status assessment-copy__status--${copyStatus}`}>{copyStatus === 'copied' ? '已复制' : copyStatus === 'failed' ? '复制失败，请手动选择文字' : ''}</small></div>
         </header>
 
-        <div className="assessment-document">
+        <DoctorMedicalRecord caseData={caseData} />
+
+        <div className="assessment-document doctor-emr__completed-area" aria-label="医生最终诊疗结论">
           <section>
-            <header><span>01</span><h2>初步判断</h2><Button variant="text" onClick={() => beginRevision('assessment')}>修订初步判断</Button></header>
+            <header><span>01</span><h2>医生最终诊疗结论</h2><Button variant="text" onClick={() => beginRevision('assessment')}>修订初步判断</Button></header>
             <p>{caseData.consultation.assessment}</p>
           </section>
           <section>

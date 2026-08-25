@@ -162,7 +162,7 @@
 - [x] Inject the service into `ApplicationContext`; do not add a production test route or bypass auth/CSRF.
 - [x] Implement dynamic POST status selection (`201`/`200`) while preserving replay semantics.
 - [x] Run the prescribed tests: 74 passed; 19 setup errors are exclusively the documented intentionally unshipped `app/backend/data/kg` artifact. The no-KG focused set is 130 passed.
-- [ ] Run `git diff --check` and commit `feat: expose secure patient appointment api`.
+- [x] Run `git diff --check` and commit `feat: expose secure patient appointment api`.
 
 ## Task 6: Authorized doctor detail expansion
 
@@ -183,7 +183,7 @@
 - [x] Add narrowly scoped owner-profile and clarification query helpers. Build all authorized detail data in the same read snapshot after case authorization.
 - [x] Extend only the doctor detail DTO; do not add patient identity to queue contracts.
 - [x] Run the prescribed set: 72 passed; the 8 API-doctor setup errors are exclusively the documented missing KG artifact.
-- [ ] Run `git diff --check` and commit `feat: provide authorized doctor emr detail`.
+- [x] Run `git diff --check` and commit `feat: provide authorized doctor emr detail`.
 
 ## Task 7: Frontend strict contracts and service mappings
 
@@ -227,18 +227,18 @@
 - Modify: `app/web/src/features/doctor/AssessmentPlan.test.tsx`
 - Modify: `app/web/src/features/doctor/doctor.css`
 
-- [ ] Write failing pure-presentation tests for primary/secondary diagnosis candidates, differential directions, recommended examinations, measures, fallback deduplication, and exclusion of routing/reasoning/critic text.
-- [ ] Write failing component tests for exact section order: 电子病历 title, patient information, 主诉, 现病史, 问诊记录, 系统拟诊, 建议诊疗项目, then optional doctor area.
-- [ ] Assert patient information contains only name/age/sex/status and does not render 过敏史、病历陈述者、可靠程度.
-- [ ] Assert the system preliminary diagnosis and doctor final diagnosis/conclusion use distinct headings, regions, and visual hierarchy, with system output always preceding the doctor-authored area.
-- [ ] Assert stable empty states for absent present illness, Q&A, and diagnosis; unanswered Q&A displays 未回答.
-- [ ] Update the three state-component tests first, preserving all existing assertions for buttons, warnings, 650 ms autosave, ETag conflict, unload flush, completion, copy, and revision.
-- [ ] Run the focused doctor tests and confirm the old bodies fail the new structure assertions.
-- [ ] Implement the pure mapper and shared `DoctorMedicalRecord` with a `doctorArea?: ReactNode` slot.
-- [ ] Replace only the central body in IntakeCanvas, ConsultationWorkspace, and AssessmentPlan. Keep `DoctorShell`, `key={current.id}`, app bar, queue, action buttons, EvidenceDrawer, save coordinator, and mutations unchanged.
-- [ ] Add only scoped `.doctor-emr*` CSS: white document, thin rules, four-cell patient grid, label/content rows, blue system-result area, two-column recommendation area, and 1024px collapse without horizontal overflow. Do not restyle global buttons/navigation/queue/drawer classes.
-- [ ] Run `npm run test:run -- src/features/doctor/doctorMedicalRecordPresentation.test.ts src/features/doctor/DoctorMedicalRecord.test.tsx src/features/doctor/IntakeCanvas.test.tsx src/features/doctor/ConsultationWorkspace.test.tsx src/features/doctor/AssessmentPlan.test.tsx src/features/doctor/DoctorShell.test.tsx src/features/doctor/EvidenceDrawer.test.tsx` and confirm green.
-- [ ] Run `npm run typecheck`, `npm run lint`, `git diff --check`, and commit `feat: render structured doctor emr body`.
+- [x] Write failing pure-presentation tests for primary/secondary diagnosis candidates, differential directions, recommended examinations, measures, fallback deduplication, and exclusion of routing/reasoning/critic text.
+- [x] Write failing component tests for exact section order: 电子病历 title, patient information, 主诉, 现病史, 问诊记录, 系统拟诊, 建议诊疗项目, then optional doctor area.
+- [x] Assert patient information contains only name/age/sex/status and does not render 过敏史、病历陈述者、可靠程度.
+- [x] Assert the system preliminary diagnosis and doctor final diagnosis/conclusion use distinct headings, regions, and visual hierarchy, with system output always preceding the doctor-authored area.
+- [x] Assert stable empty states for absent present illness, Q&A, and diagnosis; unanswered Q&A displays 未回答.
+- [x] Update the three state-component tests first, preserving all existing assertions for buttons, warnings, 650 ms autosave, ETag conflict, unload flush, completion, copy, and revision.
+- [x] Run the focused doctor tests and confirm the old bodies fail the new structure assertions.
+- [x] Implement the pure mapper and shared `DoctorMedicalRecord` with a `doctorArea?: ReactNode` slot.
+- [x] Replace only the central body in IntakeCanvas, ConsultationWorkspace, and AssessmentPlan. Keep `DoctorShell`, `key={current.id}`, app bar, queue, action buttons, EvidenceDrawer, save coordinator, and mutations unchanged.
+- [x] Add only scoped `.doctor-emr*` CSS: white document, thin rules, four-cell patient grid, label/content rows, blue system-result area, two-column recommendation area, and 1024px collapse without horizontal overflow. Do not restyle global buttons/navigation/queue/drawer classes.
+- [x] Run `npm run test:run -- src/features/doctor/doctorMedicalRecordPresentation.test.ts src/features/doctor/DoctorMedicalRecord.test.tsx src/features/doctor/IntakeCanvas.test.tsx src/features/doctor/ConsultationWorkspace.test.tsx src/features/doctor/AssessmentPlan.test.tsx src/features/doctor/DoctorShell.test.tsx src/features/doctor/EvidenceDrawer.test.tsx` and confirm green.
+- [x] Run `npm run typecheck`, `npm run lint`, `git diff --check`, and commit `feat: render structured doctor emr body`.
 
 ## Task 9: Patient result appointment experience
 

@@ -18,11 +18,11 @@ describe('IntakeCanvas', () => {
     )
 
     const content = screen.getByTestId('intake-canvas').textContent ?? ''
-    expect(content.indexOf('接诊前先确认')).toBeLessThan(content.indexOf('患者故事'))
-    expect(content.indexOf('患者故事')).toBeLessThan(content.indexOf('优先补问'))
-    expect(content.indexOf('优先补问')).toBeLessThan(content.indexOf('分析依据与机制'))
-    expect(content.indexOf('分析依据与机制')).toBeLessThan(content.indexOf('初步鉴别方向'))
-    expect(content.indexOf('初步鉴别方向')).toBeLessThan(content.indexOf('下一步临床建议'))
+    expect(content.indexOf('接诊前先确认')).toBeLessThan(content.indexOf('电子病历'))
+    expect(content.indexOf('主诉')).toBeLessThan(content.indexOf('现病史'))
+    expect(content.indexOf('现病史')).toBeLessThan(content.indexOf('问诊记录'))
+    expect(content.indexOf('问诊记录')).toBeLessThan(content.indexOf('系统拟诊'))
+    expect(content.indexOf('系统拟诊')).toBeLessThan(content.indexOf('建议诊疗项目'))
     expect(screen.getAllByRole('button', { name: '接诊并记录' })).toHaveLength(1)
     expect(screen.queryByText('数据大屏')).not.toBeInTheDocument()
     expect(screen.getByRole('alert')).toHaveClass('inline-notice--warning')
@@ -58,11 +58,9 @@ describe('IntakeCanvas', () => {
     const content = screen.getByTestId('intake-canvas').textContent ?? ''
     expect(screen.queryByText('建议接诊科室')).not.toBeInTheDocument()
     expect(screen.queryByText('小儿消化科')).not.toBeInTheDocument()
-    expect(screen.getByText('关键线索')).toBeInTheDocument()
-    expect(screen.getByText('机制解释')).toBeInTheDocument()
-    expect(content.indexOf('优先补问')).toBeLessThan(content.indexOf('分析依据与机制'))
-    expect(content.indexOf('分析依据与机制')).toBeLessThan(content.indexOf('初步鉴别方向'))
-    expect(content.indexOf('初步鉴别方向')).toBeLessThan(content.indexOf('下一步临床建议'))
+    expect(screen.getByRole('heading', { name: '系统拟诊' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: '建议诊疗项目' })).toBeInTheDocument()
+    expect(content.indexOf('系统拟诊')).toBeLessThan(content.indexOf('建议诊疗项目'))
   })
 
   it('keeps diagnosis labels and reasoning paths out of next-step clinical recommendations', () => {
@@ -82,8 +80,8 @@ describe('IntakeCanvas', () => {
     )
 
     const recommendationSection = screen.getByRole('heading', {
-      name: '下一步临床建议',
-    }).closest('.intake-section')
+      name: '建议诊疗项目',
+    }).closest('.doctor-emr__row')
     expect(recommendationSection).not.toBeNull()
     const recommendations = within(recommendationSection as HTMLElement)
     expect(recommendations.queryByText('急性胃炎')).not.toBeInTheDocument()

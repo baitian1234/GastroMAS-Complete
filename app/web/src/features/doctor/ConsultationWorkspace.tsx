@@ -6,6 +6,7 @@ import { InlineNotice } from '../../ui/InlineNotice'
 import { noticeToneForUrgency } from '../../ui/noticeTone'
 import { EvidenceDrawer } from './EvidenceDrawer'
 import { FeedbackDialog } from './FeedbackDialog'
+import { DoctorMedicalRecord } from './DoctorMedicalRecord'
 import {
   createSaveCoordinator,
   type ConsultationPatch,
@@ -202,19 +203,9 @@ export function ConsultationWorkspace({ caseData, onSave, onComplete, onResolveC
           </InlineNotice>
         )}
 
-        <div className="consultation-document">
-          <aside className="consultation-brief" aria-label="导诊摘要">
-            <section>
-              <span>01 / 导诊摘要</span>
-              {caseData.clinicalAnalysis.patientStory.map((paragraph) => <p key={paragraph}>{paragraph}</p>)}
-            </section>
-            <section>
-              <span>02 / 优先补问</span>
-              <ol>{caseData.priorityQuestions.map((question) => <li key={question}>{question}</li>)}</ol>
-            </section>
-          </aside>
-
-          <form className="consultation-form" onSubmit={(event) => { event.preventDefault(); void complete() }}>
+        <DoctorMedicalRecord caseData={caseData} doctorArea={(
+          <form className="consultation-form doctor-emr__doctor-form" onSubmit={(event) => { event.preventDefault(); void complete() }}>
+            <h2>医生诊疗记录</h2>
             <section className="consultation-field consultation-field--notes">
               <div><label htmlFor={notesId}>接诊记录</label><small>记录患者补充的症状、体征和既往史</small></div>
               <textarea disabled={fieldsLocked} id={notesId} rows={7} value={doctorNotes} placeholder="例：患者补充近 2 天每日黑便约 3 次…" onChange={(event) => setDoctorNotes(event.target.value)} />
@@ -230,7 +221,7 @@ export function ConsultationWorkspace({ caseData, onSave, onComplete, onResolveC
               {errors.plan && <p className="field-error" id={`${planId}-error`} role="alert">{errors.plan}</p>}
             </section>
           </form>
-        </div>
+        )} />
       </div>
       <footer className="consultation-action">
         <p className={`save-state save-state--${saveState}`} aria-live="polite">{saveLabel}</p>
