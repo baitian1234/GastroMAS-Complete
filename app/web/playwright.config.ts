@@ -1,6 +1,7 @@
 import { defineConfig, devices } from '@playwright/test'
 import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { e2eWebServerCommand } from './src/config/e2ePreview'
 
 function environmentPort(name: string, fallback: number): number {
   const raw = process.env[name]
@@ -45,7 +46,7 @@ export default defineConfig({
       timeout: 120_000,
     },
     {
-      command: `npm run build && npm run preview -- --host 127.0.0.1 --port ${webPort}`,
+      command: e2eWebServerCommand(webPort),
       env: { VITE_GASTROMAS_REQUEST_TIMEOUT_MS: '2000' },
       port: webPort,
       reuseExistingServer: false,

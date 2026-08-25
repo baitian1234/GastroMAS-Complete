@@ -55,6 +55,50 @@ _DEPARTMENT_DEFINITIONS = (
     DepartmentDefinition("child_health", "儿童保健科", ("儿童保健科",)),
     DepartmentDefinition("neonatology", "新生儿科", ("新生儿科",)),
     DepartmentDefinition("gynecology", "妇科", ("妇科",)),
+    DepartmentDefinition("obstetrics", "产科", ("产科",)),
+    DepartmentDefinition(
+        "reproductive_medicine",
+        "生殖中心",
+        ("生殖中心", "生殖医学中心", "生殖健康中心"),
+    ),
+    DepartmentDefinition(
+        "genetic_counseling",
+        "遗传与优生门诊",
+        ("遗传与优生门诊", "遗传与优生", "遗传咨询科"),
+    ),
+    DepartmentDefinition(
+        "thyroid_breast_surgery",
+        "甲状腺、乳腺外科",
+        ("甲状腺、乳腺外科", "甲状腺乳腺外科", "乳腺外科"),
+    ),
+    DepartmentDefinition("plastic_surgery", "整形外科", ("整形外科", "整形科")),
+    DepartmentDefinition(
+        "prenatal_diagnosis", "产前诊断中心", ("产前诊断中心", "产前诊断")
+    ),
+    DepartmentDefinition(
+        "pediatric_nephrology", "儿童肾脏病中心", ("儿童肾脏病中心", "儿童肾脏病科")
+    ),
+    DepartmentDefinition(
+        "pediatric_ent", "小儿耳鼻喉科", ("小儿耳鼻喉科", "儿童耳鼻喉科")
+    ),
+    DepartmentDefinition(
+        "pediatric_cardiac_surgery", "儿童心外科", ("儿童心外科", "小儿心外科")
+    ),
+    DepartmentDefinition(
+        "pediatric_thoracic_surgery", "儿童胸外科", ("儿童胸外科", "小儿胸外科")
+    ),
+    DepartmentDefinition(
+        "pediatric_orthopedics", "小儿骨科", ("小儿骨科", "儿童骨科")
+    ),
+    DepartmentDefinition("urology", "泌尿外科", ("泌尿外科",)),
+    DepartmentDefinition("andrology", "男科", ("男科",)),
+    DepartmentDefinition("ophthalmology", "眼科", ("眼科",)),
+    DepartmentDefinition("stomatology", "口腔综合科", ("口腔综合科", "口腔科")),
+    DepartmentDefinition(
+        "traditional_chinese_medicine", "中医科", ("中医科",)
+    ),
+    DepartmentDefinition("acupuncture", "针灸科", ("针灸科",)),
+    DepartmentDefinition("critical_care", "重症医学科", ("重症医学科", "重症科")),
     DepartmentDefinition(
         "gastroenterology",
         "消化内科",

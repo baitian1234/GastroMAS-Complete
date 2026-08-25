@@ -185,6 +185,7 @@ def test_formal_patient_ownership_is_required_before_case_details(tmp_path: Path
         (_analysis(str(uuid4()), review=True), "routine"),
         (_analysis(str(uuid4())), "emergency"),
         (_analysis(str(uuid4()), departments=("急诊科",)), "routine"),
+        (_analysis(str(uuid4()), departments=("重症医学科",)), "routine"),
         (_analysis(str(uuid4()), departments=()), "routine"),
         (_analysis(str(uuid4()), departments=("小儿外科", "小儿科")), "routine"),
     ],

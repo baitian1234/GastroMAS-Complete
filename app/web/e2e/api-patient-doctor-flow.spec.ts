@@ -37,6 +37,91 @@ const departmentRoutes = [
     department: '妇科',
     doctors: ['姚宝钗', '谢熙', '张白雪', '郑祥钦'],
   },
+  {
+    complaint: '孕晚期血压偏高，需要产科评估',
+    code: 'obstetrics', department: '产科',
+    doctors: ['卢芳', '刘兆董', '刘青闽', '陈水仙'],
+  },
+  {
+    complaint: '备孕一年未孕，想做生殖医学评估',
+    code: 'reproductive_medicine', department: '生殖中心',
+    doctors: ['郑备红', '徐慧灵', '廖秀花', '姜雯雯'],
+  },
+  {
+    complaint: '家族有遗传病史，需要优生咨询',
+    code: 'genetic_counseling', department: '遗传与优生门诊',
+    doctors: ['何淑琼', '林娜', '何德钦', '李丽英'],
+  },
+  {
+    complaint: '发现乳房肿块和甲状腺结节',
+    code: 'thyroid_breast_surgery', department: '甲状腺、乳腺外科',
+    doctors: ['黄晓曦', '刘瑞磊', '陈壮威'],
+  },
+  {
+    complaint: '孩子先天性唇裂，想咨询整形修复',
+    code: 'plastic_surgery', department: '整形外科',
+    doctors: ['陈敏建', '陈平'],
+  },
+  {
+    complaint: '产前筛查提示胎儿发育异常',
+    code: 'prenatal_diagnosis', department: '产前诊断中心',
+    doctors: ['薛会丽', '郭丹华', '江夏丽'],
+  },
+  {
+    complaint: '孩子反复泡沫尿和眼睑浮肿',
+    code: 'pediatric_nephrology', department: '儿童肾脏病中心',
+    doctors: ['赵锋'],
+  },
+  {
+    complaint: '孩子反复鼻塞打鼾伴听力下降',
+    code: 'pediatric_ent', department: '小儿耳鼻喉科',
+    doctors: ['潘旭烽'],
+  },
+  {
+    complaint: '孩子查出先天性心脏病，需心外科评估',
+    code: 'pediatric_cardiac_surgery', department: '儿童心外科',
+    doctors: ['洪俊杰'],
+  },
+  {
+    complaint: '孩子胸壁凹陷，怀疑漏斗胸',
+    code: 'pediatric_thoracic_surgery', department: '儿童胸外科',
+    doctors: ['黄晋熙'],
+  },
+  {
+    complaint: '孩子走路跛行，膝关节疼痛',
+    code: 'pediatric_orthopedics', department: '小儿骨科',
+    doctors: ['陈辉', '王剑峰'],
+  },
+  {
+    complaint: '排尿疼痛伴血尿，怀疑泌尿系结石',
+    code: 'urology', department: '泌尿外科',
+    doctors: ['许隆耀'],
+  },
+  {
+    complaint: '男性不育伴性功能障碍',
+    code: 'andrology', department: '男科',
+    doctors: ['康跃凡', '李长模'],
+  },
+  {
+    complaint: '孩子视力下降，怀疑近视和弱视',
+    code: 'ophthalmology', department: '眼科',
+    doctors: ['陈金国', '周月惠'],
+  },
+  {
+    complaint: '孩子牙痛伴龋齿',
+    code: 'stomatology', department: '口腔综合科',
+    doctors: ['何辉', '蔡泓贝'],
+  },
+  {
+    complaint: '孩子反复食欲不佳，想用中医调理',
+    code: 'traditional_chinese_medicine', department: '中医科',
+    doctors: ['许金榜'],
+  },
+  {
+    complaint: '慢性腰背痛，想咨询针灸治疗',
+    code: 'acupuncture', department: '针灸科',
+    doctors: ['杨娟', '游秀密', '邱展业'],
+  },
 ] as const
 
 const allPublicDoctors = departmentRoutes.flatMap((route) => route.doctors)
@@ -193,7 +278,7 @@ for (const route of departmentRoutes) {
 
     expect(result.departmentCode).toBe(route.code)
     await expect(page.getByText(route.department, { exact: true }).first()).toBeVisible()
-    await expect(page.locator('.appointment-doctor')).toHaveCount(4)
+    await expect(page.locator('.appointment-doctor')).toHaveCount(route.doctors.length)
     for (const doctor of route.doctors) {
       await expect(page.getByRole('heading', { name: doctor, exact: true })).toBeVisible()
     }

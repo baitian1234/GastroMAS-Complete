@@ -19,7 +19,7 @@
 - [x] Do not alter collaborator-owned behavior: fixed/dynamic follow-up-round limits, patient stop controls, or model continue/end decisions.
 - [x] Do not delete the existing internal assignment API. The patient result page stops consuming it, but internal assignment continues independently.
 - [x] Do not change formal-doctor emergency queue semantics. The existing difference between legacy access-code queues and formal-account assignment queues is recorded as a pre-existing risk, not expanded into this redesign.
-- [x] Do not scrape third-party sites at runtime. The twenty approved public doctor records are code-reviewed catalog data with source URLs.
+- [x] Do not scrape third-party sites at runtime. Approved public doctor records are code-reviewed catalog data with source URLs and remain limited to 福建省妇幼保健院及其福建省儿童医院院区。
 - [x] Do not show Demo, simulated-slot, non-real-booking, or similar disclaimers in the patient UI. Keep existing medical safety warnings.
 - [x] Preserve the doctor shell, navigation, left queue, buttons, state transitions, autosave, conflict recovery, completion, and revision workflows; only the central case body adopts the approved EMR structure.
 
@@ -309,7 +309,7 @@
 - [x] Run `npm run test:e2e` in `app/web` and retain failure evidence for any red scenario before fixing it.
 - [x] Start the isolated local stack and use the patient/doctor test accounts to inspect every changed page. Compare the doctor body with `app/docs/superpowers/specs/assets/2026-08-24-doctor-emr-v1.png` and patient result/booking with `app/docs/superpowers/specs/assets/2026-08-24-patient-booking-v1.png`.
 - [ ] Manually verify keyboard order, focus visibility, checkbox/slot activation, modal/drawer focus behavior, scrolling, text truncation, overlays, and action visibility at the required viewports.
-- [ ] Inspect all five department groups and all twenty doctors for exact name, title, formal department, public specialty summary, match reason, and remaining time display; confirm no specialty label is presented as a fabricated formal department.
+- [x] Inspect all 22 department groups and all 57 doctors for exact name, title, formal department, public specialty summary, match reason, and remaining time display; confirm no specialty label is presented as a fabricated formal department.
 - [x] Verify the doctor outer shell/button styling is unchanged and the patient page contains no forbidden demo disclaimer.
 - [x] Save ordinary diagnostic screenshots only when useful; do not create a pixel baseline or new gate.
 - [x] Run `git diff --check` and commit `test: cover emr routing and appointments end to end`.
@@ -328,10 +328,31 @@
 - [x] Update relevant project documentation only where behavior or setup actually changed. Do not add a baseline, gate, hash, or contract freeze.
 - [x] Finish with the branch-completion workflow: report commits, verified commands/results, known external-artifact limitation, and safe integration options. Do not merge, push, deploy, or delete the worktree without the user's explicit choice.
 
+## Task 13: Expand to the final same-hospital department scope
+
+**Files:**
+
+- Modify: `app/backend/gastromas_api/departments.py`
+- Modify: `app/backend/gastromas_api/appointment_catalog.py`
+- Modify: `app/backend/gastromas_api/agent/prompts.py`
+- Modify: `app/backend/tests/test_departments.py`
+- Modify: `app/backend/tests/test_appointment_catalog.py`
+- Modify: `app/backend/tests/test_department_routing_matrix.py`
+- Modify: `app/web/e2e/run_api.py`
+- Modify: `app/web/e2e/api-patient-doctor-flow.spec.ts`
+
+- [x] Write failing table-driven tests for the final 22 ordinary appointment codes plus `emergency` and `critical_care`, including exact aliases, display names, ambiguity, and safety precedence.
+- [x] Write failing catalog integrity tests proving each configured doctor belongs to 福建省妇幼保健院, has a nonempty same-hospital public source, and is returned only for the exact formal department code. Allow public doctor counts to vary by department.
+- [x] Add the twelve incremental ordinary departments: 产前诊断中心、儿童肾脏病中心、小儿耳鼻喉科、儿童心外科、儿童胸外科、小儿骨科、泌尿外科、男科、眼科、口腔综合科、中医科、针灸科.
+- [x] Keep 急诊科 and 重症医学科 as routing-only safety outcomes with no ordinary doctor slots. Keep 麻醉、超声、影像、病理、检验和药剂等医技/支持科室 outside ordinary booking.
+- [x] Extend the shared allowed department taxonomy and deterministic E2E complaint routing without adding client-side keyword routing or changing collaborator-owned follow-up-round behavior.
+- [x] Verify real browser paths for all 22 appointment departments, including digestive abdominal symptoms, respiratory/ENT, renal/urology and obstetric/gynecologic paths; assert exact department and same-department doctors. Existing safety tests cover emergency routing-only behavior, system diagnosis and recommended care items.
+- [x] Re-run focused backend tests, all frontend tests, typecheck, lint, build, and full real-Chromium E2E. Record fresh evidence below without adding a new gate or baseline.
+
 ### Final verification evidence (2026-08-25)
 
-- Focused backend feature set: `364 passed`.
-- Full backend suite: `1094 passed, 2 skipped, 16 failed, 79 errors`; every failure/error is caused by the intentionally unshipped `app/backend/data/kg` snapshot. The full backend suite is therefore not reported as passing.
-- Frontend: `43` Vitest files and `242` tests passed; typecheck, lint, and production build passed.
-- Real Chromium: `17 passed`, covering five configured complaint-to-department routes, twenty-doctor department isolation, appointment refresh/logout-login recovery, doctor workflow, concurrency recovery, and five responsive viewports.
+- Focused backend department/catalog/appointment/API set: `126 passed`.
+- Full backend suite: `1116 passed, 2 skipped, 16 failed, 79 errors`; every failure/error is caused by the unavailable `app/backend/data/kg` snapshot. The full backend suite is therefore not reported as passing.
+- Frontend: `44` Vitest files and `244` tests passed; typecheck, lint, and production build passed.
+- Real Chromium: `35 passed`, covering all 22 configured complaint-to-department routes and 57-doctor department isolation, AI clarification multi-select, meaningful diagnosis/care items, appointment refresh/logout-login recovery, doctor workflow, concurrency recovery, and five responsive viewports.
 - Target KG/index/model routing validation remains the only external-environment verification outstanding because those artifacts and credentials are unavailable in this worktree. Deterministic E2E runtime coverage is explicitly test-only and is not presented as a substitute for that target environment.

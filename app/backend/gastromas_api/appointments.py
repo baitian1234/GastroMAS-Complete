@@ -323,7 +323,7 @@ class AppointmentService:
         if (
             patient_view.analysis_status != "succeeded"
             or patient_view.urgency == "emergency"
-            or patient_view.department_code in {None, "emergency"}
+            or patient_view.department_code in {None, "emergency", "critical_care"}
         ):
             raise ProblemException("APPOINTMENT_NOT_AVAILABLE")
         definition = DEPARTMENT_TAXONOMY.get(patient_view.department_code)

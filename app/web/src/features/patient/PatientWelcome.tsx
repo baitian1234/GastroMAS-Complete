@@ -101,7 +101,7 @@ export function PatientWelcome() {
   }
 
   if (checking) {
-    return <main className="patient-page"><section className="patient-account-card">正在恢复患者账号…</section></main>
+    return <main className="patient-page"><section className="patient-account-card" role="status">正在加载…</section></main>
   }
 
   if (!authenticated) {

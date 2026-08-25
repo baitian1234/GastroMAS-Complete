@@ -171,6 +171,35 @@ _NEONATOLOGY_SOURCE = "https://www.haodf.com/hospital/686/keshi/13434.html"
 _GYNECOLOGY_SOURCE = (
     "https://www.haodf.com/hospital/686/keshi/13713/tuijian.html?type=keshi"
 )
+_SAME_HOSPITAL_DIRECTORY = "https://www.youlai.cn/yyk/hospindex/746/deptlist.html"
+_PRENATAL_SOURCE = (
+    "https://www.youlai.cn/yyk/hospindex/746/departmentindex_93131.html"
+)
+_PEDIATRIC_NEPHROLOGY_SOURCE = _SAME_HOSPITAL_DIRECTORY
+_PEDIATRIC_ENT_SOURCE = (
+    "https://www.youlai.cn/yyk/hospindex/746/departmentindex_93144.html"
+)
+_PEDIATRIC_CARDIAC_SOURCE = (
+    "https://www.youlai.cn/yyk/hospindex/746/departmentindex_93137.html"
+)
+_PEDIATRIC_THORACIC_SOURCE = (
+    "https://www.youlai.cn/yyk/hospindex/746/departmentindex_93139.html"
+)
+_PEDIATRIC_ORTHOPEDICS_SOURCE = (
+    "https://www.youlai.cn/yyk/hospindex/746/departmentindex_93133.html"
+)
+_UROLOGY_SOURCE = "https://doc.39.net/m/doctor/t17ajnm/vcq0a2j"
+_ANDROLOGY_SOURCE = "https://www.bohe.cn/hospital/879/department/24127.html"
+_OPHTHALMOLOGY_SOURCE = (
+    "https://www.youlai.cn/yyk/hospindex/746/departmentindex_29380.html"
+)
+_STOMATOLOGY_SOURCE = (
+    "https://www.youlai.cn/yyk/hospindex/746/departmentindex_29381.html"
+)
+_TCM_SOURCE = "https://www.fjdaily.com/app/content/2023-12/11/content_2228296.html"
+_ACUPUNCTURE_SOURCE = (
+    "https://www.youlai.cn/yyk/hospindex/746/departmentindex_29377.html"
+)
 
 
 def _entry(
@@ -198,6 +227,124 @@ def _entry(
         source_url=source_url,
         weekly_slot_rules=_daily_rules(local_start_times),
     )
+
+
+def _additional_catalog_entries() -> tuple[AppointmentDoctorCatalogEntry, ...]:
+    """Build the remaining same-hospital appointment directory from reviewed data."""
+
+    groups = (
+        (
+            "obstetrics", "产科", _SAME_HOSPITAL_DIRECTORY,
+            (
+                ("lu-fang", "卢芳", "主任医师", "高危妊娠、妊娠合并症与产前评估", ("高危妊娠", "妊娠合并症")),
+                ("liu-zhaodong", "刘兆董", "副主任医师", "围产期保健、妊娠期并发症与分娩评估", ("围产期保健", "妊娠期并发症")),
+                ("liu-qingmin", "刘青闽", "主任医师", "妊娠风险评估、难产与产科疑难病", ("妊娠风险评估", "难产")),
+                ("chen-shuixian", "陈水仙", "主任医师", "产前保健、高危孕产妇管理与分娩处理", ("产前保健", "高危孕产妇管理")),
+            ),
+        ),
+        (
+            "reproductive_medicine", "生殖中心", _SAME_HOSPITAL_DIRECTORY,
+            (
+                ("zheng-beihong", "郑备红", "主任医师、副教授", "不孕症、辅助生殖与生殖内分泌", ("不孕症", "辅助生殖")),
+                ("xu-huiling", "徐慧灵", "副主任医师", "女性不孕、生殖内分泌与辅助生殖", ("女性不孕", "生殖内分泌")),
+                ("liao-xiuhua", "廖秀花", "副主任医师", "不孕不育、复发性流产与辅助生殖", ("不孕不育", "复发性流产")),
+                ("jiang-wenwen", "姜雯雯", "主治医师", "生殖健康评估、不孕症与备孕指导", ("生殖健康评估", "不孕症")),
+            ),
+        ),
+        (
+            "genetic_counseling", "遗传与优生门诊", _SAME_HOSPITAL_DIRECTORY,
+            (
+                ("he-shuqiong", "何淑琼", "副主任医师", "遗传咨询、出生缺陷与优生评估", ("遗传咨询", "出生缺陷")),
+                ("lin-na", "林娜", "主任医师、副教授", "产前遗传咨询、染色体病与优生指导", ("产前遗传咨询", "染色体病")),
+                ("he-deqin", "何德钦", "副主任医师", "遗传病风险评估、产前筛查与咨询", ("遗传病风险评估", "产前筛查")),
+                ("li-liying", "李丽英", "副主任医师", "优生咨询、出生缺陷防控与遗传评估", ("优生咨询", "出生缺陷防控")),
+            ),
+        ),
+        (
+            "thyroid_breast_surgery", "甲状腺、乳腺外科", _SAME_HOSPITAL_DIRECTORY,
+            (
+                ("huang-xiaoxi", "黄晓曦", "主任医师、副教授", "乳腺疾病、甲状腺疾病与外科治疗", ("乳腺疾病", "甲状腺疾病")),
+                ("liu-ruilei", "刘瑞磊", "副主任医师、副教授", "乳腺肿物、甲状腺结节与微创外科", ("乳腺肿物", "甲状腺结节")),
+                ("chen-zhuangwei", "陈壮威", "副主任医师", "甲状腺与乳腺常见病、肿物外科", ("甲状腺常见病", "乳腺常见病")),
+            ),
+        ),
+        (
+            "plastic_surgery", "整形外科", _SAME_HOSPITAL_DIRECTORY,
+            (
+                ("chen-minjian", "陈敏建", "副主任医师", "先天畸形、瘢痕与小儿整形修复", ("先天畸形", "瘢痕")),
+                ("chen-ping", "陈平", "副主任医师", "体表畸形、创面修复与整形外科", ("体表畸形", "创面修复")),
+            ),
+        ),
+        (
+            "prenatal_diagnosis", "产前诊断中心", _PRENATAL_SOURCE,
+            (
+                ("xue-huili", "薛会丽", "副主任医师", "产前筛查、胎儿异常评估与遗传咨询", ("产前筛查", "胎儿异常评估")),
+                ("guo-danhua", "郭丹华", "副主任医师", "产前诊断、染色体病与胎儿医学评估", ("产前诊断", "染色体病")),
+                ("jiang-xiali", "江夏丽", "住院医师", "产前筛查咨询、胎儿生长发育评估", ("产前筛查咨询", "胎儿生长发育")),
+            ),
+        ),
+        ("pediatric_nephrology", "儿童肾脏病中心", _PEDIATRIC_NEPHROLOGY_SOURCE, (("zhao-feng", "赵锋", "副主任医师", "儿童肾脏病、泌尿系感染与遗尿", ("儿童肾脏病", "泌尿系感染")),)),
+        ("pediatric_ent", "小儿耳鼻喉科", _PEDIATRIC_ENT_SOURCE, (("pan-xufeng", "潘旭烽", "住院医师", "小儿耳鼻喉常见病、上气道与听力问题", ("小儿耳鼻喉常见病", "上气道问题")),)),
+        ("pediatric_cardiac_surgery", "儿童心外科", _PEDIATRIC_CARDIAC_SOURCE, (("hong-junjie", "洪俊杰", "住院医师", "儿童先天性心脏病与心外科围术期评估", ("先天性心脏病", "心外科围术期评估")),)),
+        ("pediatric_thoracic_surgery", "儿童胸外科", _PEDIATRIC_THORACIC_SOURCE, (("huang-jinxi", "黄晋熙", "副主任医师", "儿童先天性胸部畸形、肺部与纵隔疾病", ("先天性胸部畸形", "肺部疾病")),)),
+        (
+            "pediatric_orthopedics", "小儿骨科", _PEDIATRIC_ORTHOPEDICS_SOURCE,
+            (
+                ("chen-hui", "陈辉", "副主任医师", "儿童骨折、肢体畸形与骨科微创治疗", ("儿童骨折", "肢体畸形")),
+                ("wang-jianfeng", "王剑峰", "主治医师", "小儿创伤、骨关节疾病与步态异常", ("小儿创伤", "骨关节疾病")),
+            ),
+        ),
+        ("urology", "泌尿外科", _UROLOGY_SOURCE, (("xu-longyao", "许隆耀", "医师", "泌尿系结石、感染与泌尿外科常见病", ("泌尿系结石", "泌尿系感染")),)),
+        (
+            "andrology", "男科", _ANDROLOGY_SOURCE,
+            (
+                ("kang-yuefan", "康跃凡", "主任医师", "男性不育、性功能障碍与男科疾病", ("男性不育", "性功能障碍")),
+                ("li-changmo", "李长模", "主任医师", "男性生殖健康、不育症与男科常见病", ("男性生殖健康", "不育症")),
+            ),
+        ),
+        (
+            "ophthalmology", "眼科", _OPHTHALMOLOGY_SOURCE,
+            (
+                ("chen-jinguo", "陈金国", "主治医师", "儿童屈光不正、斜弱视与眼科常见病", ("儿童屈光不正", "斜弱视")),
+                ("zhou-yuehui", "周月惠", "主任医师", "妇幼眼保健、儿童视力发育与眼病评估", ("妇幼眼保健", "儿童视力发育")),
+            ),
+        ),
+        (
+            "stomatology", "口腔综合科", _STOMATOLOGY_SOURCE,
+            (
+                ("he-hui", "何辉", "主任医师", "儿童口腔疾病、龋病与口腔综合治疗", ("儿童口腔疾病", "龋病")),
+                ("cai-hongbei", "蔡泓贝", "住院医师", "儿童口腔保健、牙体牙髓疾病与预防", ("儿童口腔保健", "牙体牙髓疾病")),
+            ),
+        ),
+        ("traditional_chinese_medicine", "中医科", _TCM_SOURCE, (("xu-jinbang", "许金榜", "主任医师", "中医儿科、妇儿常见病与体质调理", ("中医儿科", "妇儿常见病")),)),
+        (
+            "acupuncture", "针灸科", _ACUPUNCTURE_SOURCE,
+            (
+                ("yang-juan", "杨娟", "副主任医师", "针灸治疗妇儿常见病、疼痛与功能障碍", ("妇儿针灸", "疼痛")),
+                ("you-xiumi", "游秀密", "医师", "针灸、推拿与儿童常见功能问题", ("针灸", "推拿")),
+                ("qiu-zhanye", "邱展业", "副主任医师", "针灸康复、慢性疼痛与妇儿功能调理", ("针灸康复", "慢性疼痛")),
+            ),
+        ),
+    )
+    slot_times = (("08:40", "11:00", "15:20"), ("09:10", "13:50", "16:10"))
+    entries: list[AppointmentDoctorCatalogEntry] = []
+    for department_code, department_name, source_url, doctors in groups:
+        for index, (doctor_code, name, title, bio, tags) in enumerate(doctors):
+            entries.append(
+                _entry(
+                    f"fjfy-{department_code}-{doctor_code}",
+                    name,
+                    title,
+                    department_code,
+                    department_name,
+                    bio,
+                    source_url,
+                    tags,
+                    tags,
+                    slot_times[index % len(slot_times)],
+                )
+            )
+    return tuple(entries)
 
 
 APPOINTMENT_DOCTOR_CATALOG = (
@@ -370,7 +517,7 @@ APPOINTMENT_DOCTOR_CATALOG = (
         ("妇科肿瘤", "子宫内膜异位症", "生殖道出血", "炎症", "盆底疾病"),
         ("09:30", "14:10", "16:30"),
     ),
-)
+) + _additional_catalog_entries()
 
 
 _CATALOG_BY_DEPARTMENT: Mapping[str, tuple[AppointmentDoctorCatalogEntry, ...]] = (

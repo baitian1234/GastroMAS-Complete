@@ -185,6 +185,51 @@ EXPECTED_PUBLIC_METADATA = {
     ],
 }
 
+EXPECTED_CONFIGURED_DEPARTMENTS = {
+    "pediatric_surgery",
+    "pediatrics",
+    "child_health",
+    "neonatology",
+    "gynecology",
+    "obstetrics",
+    "reproductive_medicine",
+    "genetic_counseling",
+    "thyroid_breast_surgery",
+    "plastic_surgery",
+    "prenatal_diagnosis",
+    "pediatric_nephrology",
+    "pediatric_ent",
+    "pediatric_cardiac_surgery",
+    "pediatric_thoracic_surgery",
+    "pediatric_orthopedics",
+    "urology",
+    "andrology",
+    "ophthalmology",
+    "stomatology",
+    "traditional_chinese_medicine",
+    "acupuncture",
+}
+
+EXPECTED_INCREMENTAL_DOCTORS = {
+    "obstetrics": {"卢芳", "刘兆董", "刘青闽", "陈水仙"},
+    "reproductive_medicine": {"郑备红", "徐慧灵", "廖秀花", "姜雯雯"},
+    "genetic_counseling": {"何淑琼", "林娜", "何德钦", "李丽英"},
+    "thyroid_breast_surgery": {"黄晓曦", "刘瑞磊", "陈壮威"},
+    "plastic_surgery": {"陈敏建", "陈平"},
+    "prenatal_diagnosis": {"薛会丽", "郭丹华", "江夏丽"},
+    "pediatric_nephrology": {"赵锋"},
+    "pediatric_ent": {"潘旭烽"},
+    "pediatric_cardiac_surgery": {"洪俊杰"},
+    "pediatric_thoracic_surgery": {"黄晋熙"},
+    "pediatric_orthopedics": {"陈辉", "王剑峰"},
+    "urology": {"许隆耀"},
+    "andrology": {"康跃凡", "李长模"},
+    "ophthalmology": {"陈金国", "周月惠"},
+    "stomatology": {"何辉", "蔡泓贝"},
+    "traditional_chinese_medicine": {"许金榜"},
+    "acupuncture": {"杨娟", "游秀密", "邱展业"},
+}
+
 
 def _catalog_by_department() -> dict[str, list[AppointmentDoctorCatalogEntry]]:
     grouped: dict[str, list[AppointmentDoctorCatalogEntry]] = {}
@@ -233,27 +278,38 @@ def test_catalog_contains_exact_approved_public_metadata() -> None:
         for code, doctors in grouped.items()
     }
 
-    assert actual == EXPECTED_PUBLIC_METADATA
+    assert {code: actual[code] for code in EXPECTED_PUBLIC_METADATA} == EXPECTED_PUBLIC_METADATA
+
+
+def test_catalog_contains_final_same_hospital_department_scope() -> None:
+    grouped = _catalog_by_department()
+
+    assert set(grouped) == EXPECTED_CONFIGURED_DEPARTMENTS
+    assert {
+        code: {doctor.display_name for doctor in grouped[code]}
+        for code in EXPECTED_INCREMENTAL_DOCTORS
+    } == EXPECTED_INCREMENTAL_DOCTORS
+    assert all(
+        "haodf.com/hospital/686" in doctor.source_url
+        or "youlai.cn/yyk/hospindex/746" in doctor.source_url
+        or "fjdaily.com" in doctor.source_url
+        or "bohe.cn/hospital/879" in doctor.source_url
+        or "doc.39.net" in doctor.source_url
+        for doctor in APPOINTMENT_DOCTOR_CATALOG
+    )
 
 
 def test_catalog_integrity_and_formal_department_names() -> None:
     grouped = _catalog_by_department()
 
-    assert set(grouped) == set(EXPECTED_PUBLIC_METADATA)
-    assert all(len(entries) == 4 for entries in grouped.values())
-    assert len(APPOINTMENT_DOCTOR_CATALOG) == 20
+    assert set(grouped) == EXPECTED_CONFIGURED_DEPARTMENTS
+    assert all(entries for entries in grouped.values())
     doctor_codes = [entry.doctor_code for entry in APPOINTMENT_DOCTOR_CATALOG]
     assert len(doctor_codes) == len(set(doctor_codes))
     assert all(code.startswith("fjfy-") for code in doctor_codes)
     assert all(entry.source_url.startswith("https://") for entry in APPOINTMENT_DOCTOR_CATALOG)
     assert all(entry.department_name == entry.source_department_name for entry in APPOINTMENT_DOCTOR_CATALOG)
-    assert {entry.department_name for entry in APPOINTMENT_DOCTOR_CATALOG} == {
-        "小儿外科",
-        "小儿科",
-        "儿童保健科",
-        "新生儿科",
-        "妇科",
-    }
+    assert len({entry.department_name for entry in APPOINTMENT_DOCTOR_CATALOG}) == 22
 
 
 def test_every_department_has_a_scheduled_doctor_on_every_iso_weekday() -> None:
@@ -268,7 +324,7 @@ def test_every_department_has_a_scheduled_doctor_on_every_iso_weekday() -> None:
         for code, doctors in grouped.items()
     }
 
-    assert coverage == {code: set(range(1, 8)) for code in EXPECTED_PUBLIC_METADATA}
+    assert coverage == {code: set(range(1, 8)) for code in EXPECTED_CONFIGURED_DEPARTMENTS}
     assert all(
         1 <= rule.weekday <= 7
         and rule.duration_minutes > 0

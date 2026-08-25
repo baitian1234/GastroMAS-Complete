@@ -30,6 +30,17 @@ function renderWelcome(configure: (service: MockTriageService) => void) {
 describe('PatientWelcome', () => {
   beforeEach(() => window.localStorage.clear())
 
+  it('uses neutral loading copy while checking the patient session', () => {
+    renderWelcome((service) => {
+      Object.assign(service, {
+        getPatientProfile: vi.fn(() => new Promise(() => undefined)),
+      })
+    })
+
+    expect(screen.getByRole('status')).toHaveTextContent('正在加载…')
+    expect(screen.queryByText(/恢复患者账号/)).not.toBeInTheDocument()
+  })
+
   it('keeps the create action loading until the real case is ready', async () => {
     let resolveCreate: ((value: string) => void) | undefined
     renderWelcome((service) => {
