@@ -69,6 +69,11 @@ export default defineConfig({
       use: { ...devices['Desktop Chrome'], viewport: { width: 768, height: 1024 } },
     },
     {
+      name: 'patient-desktop',
+      testMatch: /.*responsive-visual\.spec\.ts/,
+      use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 } },
+    },
+    {
       name: 'doctor-desktop',
       testMatch: /.*responsive-visual\.spec\.ts/,
       use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 } },

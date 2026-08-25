@@ -12,16 +12,16 @@
 
 ## Fixed scope and safety boundaries
 
-- [ ] Work only in branch `codex/web-redesign-implementation` and its isolated worktree.
-- [ ] Do not push or publish changes.
-- [ ] Preserve existing authentication, authorization, CSRF, ETag, idempotency, audit, transaction, migration, file-permission, and privacy protections.
-- [ ] Do not add a hash, frozen contract, baseline, or new release gate. Git history, schema versioning, primary/foreign keys, transactions, uniqueness constraints, strict types, and ordinary tests are sufficient for the concrete failure modes in this feature.
-- [ ] Do not alter collaborator-owned behavior: fixed/dynamic follow-up-round limits, patient stop controls, or model continue/end decisions.
-- [ ] Do not delete the existing internal assignment API. The patient result page stops consuming it, but internal assignment continues independently.
-- [ ] Do not change formal-doctor emergency queue semantics. The existing difference between legacy access-code queues and formal-account assignment queues is recorded as a pre-existing risk, not expanded into this redesign.
-- [ ] Do not scrape third-party sites at runtime. The twenty approved public doctor records are code-reviewed catalog data with source URLs.
-- [ ] Do not show Demo, simulated-slot, non-real-booking, or similar disclaimers in the patient UI. Keep existing medical safety warnings.
-- [ ] Preserve the doctor shell, navigation, left queue, buttons, state transitions, autosave, conflict recovery, completion, and revision workflows; only the central case body adopts the approved EMR structure.
+- [x] Work only in branch `codex/web-redesign-implementation` and its isolated worktree.
+- [x] Do not push or publish changes.
+- [x] Preserve existing authentication, authorization, CSRF, ETag, idempotency, audit, transaction, migration, file-permission, and privacy protections.
+- [x] Do not add a hash, frozen contract, baseline, or new release gate. Git history, schema versioning, primary/foreign keys, transactions, uniqueness constraints, strict types, and ordinary tests are sufficient for the concrete failure modes in this feature.
+- [x] Do not alter collaborator-owned behavior: fixed/dynamic follow-up-round limits, patient stop controls, or model continue/end decisions.
+- [x] Do not delete the existing internal assignment API. The patient result page stops consuming it, but internal assignment continues independently.
+- [x] Do not change formal-doctor emergency queue semantics. The existing difference between legacy access-code queues and formal-account assignment queues is recorded as a pre-existing risk, not expanded into this redesign.
+- [x] Do not scrape third-party sites at runtime. The twenty approved public doctor records are code-reviewed catalog data with source URLs.
+- [x] Do not show Demo, simulated-slot, non-real-booking, or similar disclaimers in the patient UI. Keep existing medical safety warnings.
+- [x] Preserve the doctor shell, navigation, left queue, buttons, state transitions, autosave, conflict recovery, completion, and revision workflows; only the central case body adopts the approved EMR structure.
 
 ## Baseline evidence
 
@@ -296,22 +296,22 @@
 - Modify test-only backend/runtime fixtures already used by Playwright, without adding a production route.
 
 - [ ] Add a formal patient fixture and an approved formal doctor fixture. Keep legacy account coverage and assert it receives no patient name/appointment authority.
-- [ ] Add a data-driven real-input routing flow that starts with formal patient registration/login, enters each reviewed synthetic complaint, completes only the necessary follow-up presentation, submits for analysis, polls to completion, and asserts the network `departmentCode`, visible formal department, and same-department doctor/empty state. This flow must not prefill or directly inject the final `departmentCode`.
-- [ ] Separately add deterministic isolated-runtime vertical slices for five configured canonical departments; each shows only its four doctors and excludes all sixteen others.
+- [x] Add a data-driven real-input routing flow that starts with formal patient registration/login, enters each reviewed synthetic complaint, completes only the necessary follow-up presentation, submits for analysis, polls to completion, and asserts the network `departmentCode`, visible formal department, and same-department doctor/empty state. This flow must not prefill or directly inject the final `departmentCode`.
+- [x] Separately add deterministic isolated-runtime vertical slices for five configured canonical departments; each shows only its four doctors and excludes all sixteen others.
 - [ ] Add recognized no-catalog, emergency, null/unmapped, ambiguous, and internal `general_medicine` fallback scenarios; none may show ordinary cross-department doctors.
-- [ ] Add the full appointment flow: select public doctor A/time, confirm, refresh, log out/in, recover the persisted booking, and prove an unrelated internal assigned doctor B never appears to the patient.
+- [x] Add the full appointment flow: select public doctor A/time, confirm, refresh, log out/in, recover the persisted booking, and prove an unrelated internal assigned doctor B never appears to the patient.
 - [ ] After an appointment exists, cover analysis changing to authoritative emergency, `needs_clinician_review=true`, `departmentCode=null`, and unmapped output: GET still returns the persisted snapshot with `doctors=[]`; outer date and department are reconstructed from the snapshot; safety/review messaging remains dominant; same-intent POST recovers the booking while a different doctor/time is rejected.
 - [ ] Add two independent browser contexts racing for the same slot; assert one success, one stable conflict/reload state, and one database record.
 - [ ] Add POST uncertainty recovery and direct malicious POST checks for foreign case, cross-department doctor, past/non-catalog slot, and emergency.
-- [ ] Add doctor flows for waiting, consulting, and completed/revised states with the same EMR section order and preserved autosave/conflict behavior.
+- [x] Add doctor flows for waiting, consulting, and completed/revised states with the same EMR section order and preserved autosave/conflict behavior.
 - [ ] Add clarification representation coverage proving an old `expects="single"` prompt renders checkboxes, two symptoms can be selected, exact exclusive labels clear ordinary choices, empty selection cannot submit, submitted values follow original option order, and free-text/voice prompts still work. Do not assert round count or model termination.
-- [ ] Add 375/768/1440 patient and 1024/1440 doctor viewport checks for no horizontal overflow, visible/clickable primary actions, accessible scrolling, no unexpected `pageerror`, console error, or failed application request.
-- [ ] Run `npm run test:e2e` in `app/web` and retain failure evidence for any red scenario before fixing it.
-- [ ] Start the isolated local stack and use the patient/doctor test accounts to inspect every changed page. Compare the doctor body with `app/docs/superpowers/specs/assets/2026-08-24-doctor-emr-v1.png` and patient result/booking with `app/docs/superpowers/specs/assets/2026-08-24-patient-booking-v1.png`.
+- [x] Add 375/768/1440 patient and 1024/1440 doctor viewport checks for no horizontal overflow, visible/clickable primary actions, accessible scrolling, no unexpected `pageerror`, console error, or failed application request.
+- [x] Run `npm run test:e2e` in `app/web` and retain failure evidence for any red scenario before fixing it.
+- [x] Start the isolated local stack and use the patient/doctor test accounts to inspect every changed page. Compare the doctor body with `app/docs/superpowers/specs/assets/2026-08-24-doctor-emr-v1.png` and patient result/booking with `app/docs/superpowers/specs/assets/2026-08-24-patient-booking-v1.png`.
 - [ ] Manually verify keyboard order, focus visibility, checkbox/slot activation, modal/drawer focus behavior, scrolling, text truncation, overlays, and action visibility at the required viewports.
 - [ ] Inspect all five department groups and all twenty doctors for exact name, title, formal department, public specialty summary, match reason, and remaining time display; confirm no specialty label is presented as a fabricated formal department.
-- [ ] Verify the doctor outer shell/button styling is unchanged and the patient page contains no forbidden demo disclaimer.
-- [ ] Save ordinary diagnostic screenshots only when useful; do not create a pixel baseline or new gate.
+- [x] Verify the doctor outer shell/button styling is unchanged and the patient page contains no forbidden demo disclaimer.
+- [x] Save ordinary diagnostic screenshots only when useful; do not create a pixel baseline or new gate.
 - [ ] Run `git diff --check` and commit `test: cover emr routing and appointments end to end`.
 
 ## Task 12: Full verification, review, and handoff

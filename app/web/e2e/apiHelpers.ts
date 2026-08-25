@@ -7,6 +7,8 @@ if (!Number.isInteger(configuredApiPort) || configuredApiPort < 1 || configuredA
 
 export const API_BASE = `http://127.0.0.1:${configuredApiPort}/api/v1`
 export const DOCTOR_ACCESS_CODE = 'doctor-access-code-strong'
+export const DOCTOR_USERNAME = 'doctor'
+export const DOCTOR_PASSWORD = 'Test123456'
 
 const MINI = { 'X-GastroMAS-Client': 'wechat-mini-program' }
 
@@ -97,7 +99,48 @@ export async function answerRealQuestionnaire(page: Page, complaint: string): Pr
 
 export async function loginDoctor(page: Page): Promise<void> {
   await page.goto('/doctor')
-  await page.getByLabel('医生访问码').fill(DOCTOR_ACCESS_CODE)
+  await page.getByLabel('用户名').fill(DOCTOR_USERNAME)
+  await page.getByLabel('密码').fill(DOCTOR_PASSWORD)
   await page.getByRole('button', { name: '进入工作台' }).click()
   await page.getByRole('button', { name: '退出' }).waitFor({ state: 'visible' })
+}
+
+export async function createPatientResultFromComplaint(
+  page: Page,
+  complaint: string,
+  displayName = '测试患者',
+): Promise<{ caseId: string; username: string; password: string; departmentCode: string }> {
+  const suffix = crypto.randomUUID().replaceAll('-', '').slice(0, 10)
+  const phone = `139${(Number.parseInt(suffix.slice(0, 8), 16) % 100_000_000).toString().padStart(8, '0')}`
+  const username = `e2e_patient_${suffix}`
+  const password = 'PatientVoice2026!'
+  await page.goto('/patient')
+  await page.getByRole('button', { name: '注册' }).click()
+  await page.getByLabel('用户名').fill(username)
+  await page.getByLabel('密码').fill(password)
+  await page.getByLabel('姓名').fill(displayName)
+  await page.getByLabel('手机号').fill(phone)
+  await page.getByLabel('出生日期').fill('2018-01-01')
+  await page.getByLabel('性别').selectOption('男')
+  await page.getByRole('button', { name: '注册并进入' }).click()
+  await page.getByRole('button', { name: '新建电子病例' }).click()
+  await page.getByRole('button', { name: '文字输入' }).click()
+  await page.getByLabel('主诉文字').fill(complaint)
+  await page.getByRole('button', { name: '发送主诉' }).click()
+  const appointmentOptionsPromise = page.waitForResponse((response) => (
+    response.request().method() === 'GET'
+    && response.url().includes('/appointment-options')
+    && response.status() === 200
+  ))
+  await page.getByRole('button', { name: '提交进入诊断' }).click()
+  await page.getByText('导诊已完成').waitFor({ state: 'visible', timeout: 20_000 })
+  const appointmentOptions = await (await appointmentOptionsPromise).json()
+  const match = page.url().match(/\/patient\/result\/([^/]+)$/)
+  if (!match) throw new Error(`unexpected patient result URL: ${page.url()}`)
+  return {
+    caseId: match[1],
+    username,
+    password,
+    departmentCode: String(appointmentOptions.department.code),
+  }
 }

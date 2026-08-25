@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { API_BASE, createAnalyzedCase, DOCTOR_ACCESS_CODE } from './apiHelpers'
+import { API_BASE, createAnalyzedCase, DOCTOR_PASSWORD, DOCTOR_USERNAME } from './apiHelpers'
 
 test('auth boundaries, production routes, and queue fields stay isolated', async ({ page, request }) => {
   const unauthenticated = await request.get(`${API_BASE}/doctor/cases`)
@@ -24,17 +24,20 @@ test('auth boundaries, production routes, and queue fields stay isolated', async
   await expect(page.getByText('场景示例')).toHaveCount(0)
 
   await page.goto('/doctor')
-  await page.getByLabel('医生访问码').fill('wrong-code')
+  await page.getByLabel('用户名').fill(DOCTOR_USERNAME)
+  await page.getByLabel('密码').fill('wrong-password')
   await page.getByRole('button', { name: '进入工作台' }).click()
   await expect(page.getByRole('alert')).toContainText('访问码不正确')
   await expect(page.getByRole('alert')).not.toContainText('token')
 
-  await page.getByLabel('医生访问码').fill(DOCTOR_ACCESS_CODE)
+  await page.getByLabel('密码').fill(DOCTOR_PASSWORD)
+  const queueResponsePromise = page.waitForResponse((response) => (
+    response.request().method() === 'GET' && response.url().endsWith('/api/v1/doctor/cases')
+  ))
   await page.getByRole('button', { name: '进入工作台' }).click()
-  const queue = await page.evaluate(async () => {
-    const response = await fetch('/api/v1/doctor/cases', { credentials: 'include' })
-    return await response.json()
-  })
+  const queueResponse = await queueResponsePromise
+  expect(queueResponse.status()).toBe(200)
+  const queue = await queueResponse.json()
   expect(queue.items.length).toBeGreaterThan(0)
   for (const item of queue.items) {
     expect(Object.keys(item).sort()).toEqual([
@@ -45,10 +48,13 @@ test('auth boundaries, production routes, and queue fields stay isolated', async
     expect(item).not.toHaveProperty('department')
     expect(item).not.toHaveProperty('patientStory')
   }
-  const detail = await page.evaluate(async (id) => {
-    const response = await fetch(`/api/v1/doctor/cases/${id}`, { credentials: 'include' })
-    return await response.json()
-  }, caseId)
+  const detailResponsePromise = page.waitForResponse((response) => (
+    response.request().method() === 'GET' && response.url().endsWith(`/api/v1/doctor/cases/${caseId}`)
+  ))
+  await page.goto(`/doctor/cases/${caseId}`)
+  const detailResponse = await detailResponsePromise
+  expect(detailResponse.status()).toBe(200)
+  const detail = await detailResponse.json()
   for (const field of ['department', 'action', 'preparation', 'safetyNotice']) {
     expect(Object.hasOwn(detail.case, field)).toBe(true)
   }

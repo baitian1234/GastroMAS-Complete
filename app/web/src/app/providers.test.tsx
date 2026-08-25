@@ -33,6 +33,7 @@ describe('ServiceProvider runtime default', () => {
           analysisStatus: 'not_started',
           urgency: 'routine',
           department: null,
+          departmentCode: null,
           action: null,
           possibleDirections: [],
           recommendedExams: [],

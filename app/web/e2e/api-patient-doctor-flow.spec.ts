@@ -1,5 +1,40 @@
 import { expect, test } from '@playwright/test'
-import { createAnalyzedCase, loginDoctor } from './apiHelpers'
+import { createAnalyzedCase, createPatientResultFromComplaint, loginDoctor } from './apiHelpers'
+
+const departmentRoutes = [
+  {
+    complaint: '孩子右下腹持续疼痛，怀疑阑尾炎',
+    code: 'pediatric_surgery',
+    department: '小儿外科',
+    doctors: ['刘明坤', '林宇', '黄文华', '沈勇'],
+  },
+  {
+    complaint: '孩子反复咳嗽伴食欲不佳',
+    code: 'pediatrics',
+    department: '小儿科',
+    doctors: ['叶红', '林海', '王世彪', '钱亨强'],
+  },
+  {
+    complaint: '孩子生长发育缓慢，身高偏低',
+    code: 'child_health',
+    department: '儿童保健科',
+    doctors: ['刘秀梅', '陈曦', '肖子如', '连大华'],
+  },
+  {
+    complaint: '新生儿出生后黄疸持续',
+    code: 'neonatology',
+    department: '新生儿科',
+    doctors: ['徐颖', '王建云', '陈涵强', '杨长仪'],
+  },
+  {
+    complaint: '月经不规律伴盆腔疼痛',
+    code: 'gynecology',
+    department: '妇科',
+    doctors: ['姚宝钗', '谢熙', '张白雪', '郑祥钦'],
+  },
+] as const
+
+const allPublicDoctors = departmentRoutes.flatMap((route) => route.doctors)
 
 test('a patient complaint passes Critical review and is manually submitted into diagnosis', async ({ page }) => {
   const suffix = crypto.randomUUID().replaceAll('-', '').slice(0, 10)
@@ -36,6 +71,13 @@ test('an API-created analyzed case remains available to the doctor workflow', as
   await loginDoctor(page)
   await page.goto(`/doctor/cases/${caseId}`)
   await expect(page.getByRole('heading', { name: '饭后上腹胀满一个月' })).toBeVisible({ timeout: 12_000 })
+  await expect(page.getByRole('heading', { name: '电子病历' })).toBeVisible()
+  await expect(page.locator('.doctor-emr__row > h2')).toHaveText([
+    '主诉', '现病史', '问诊记录', '系统拟诊', '建议诊疗项目',
+  ])
+  await expect(page.locator('.doctor-emr')).not.toContainText('过敏史')
+  await expect(page.locator('.doctor-emr')).not.toContainText('病历陈述者')
+  await expect(page.locator('.doctor-emr')).not.toContainText('可靠程度')
 
   await page.getByRole('button', { name: '反馈问题' }).click()
   await page.getByLabel('反馈内容').fill('请复核长期用药信息。')
@@ -51,5 +93,62 @@ test('an API-created analyzed case remains available to the doctor workflow', as
   await expect(page.getByText('接诊结论', { exact: true })).toBeVisible({ timeout: 12_000 })
   await expect(page.getByText('考虑功能性消化不良可能。')).toBeVisible()
   await page.getByRole('button', { name: '退出' }).click()
-  await expect(page.getByRole('heading', { name: '进入消化诊疗工作台' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '进入你的接诊工作台' })).toBeVisible()
 })
+
+test('a formal patient selects and recovers a public same-department appointment', async ({ page }) => {
+  const account = await createPatientResultFromComplaint(page, '孩子反复腹痛伴恶心', '小宇')
+
+  await expect(page.getByText('建议科室')).toBeVisible()
+  await expect(page.getByText('小儿科', { exact: true }).first()).toBeVisible()
+  await expect(page.getByRole('heading', { name: '今天可选择的医生' })).toBeVisible()
+  const cards = page.locator('.appointment-doctor')
+  await expect(cards).toHaveCount(4)
+  await expect(page.getByRole('heading', { name: '叶红' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '林海' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '王世彪' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '钱亨强' })).toBeVisible()
+  await expect(page.locator('body')).not.toContainText('林医生')
+
+  const doctorWithAnotherRemainingSlot = cards.filter({
+    has: page.locator('.appointment-doctor__slots button:nth-child(2)'),
+  }).first()
+  await expect(doctorWithAnotherRemainingSlot).toBeVisible()
+  await doctorWithAnotherRemainingSlot.locator('.appointment-doctor__slots button').first().click()
+  await page.getByRole('button', { name: '确认预约' }).click()
+  await expect(page.getByLabel('已确认预约')).toBeVisible()
+  const confirmedText = (await page.getByLabel('已确认预约').innerText()).replaceAll(/\s/g, '')
+
+  await page.reload()
+  await expect.poll(async () => (
+    await page.getByLabel('已确认预约').innerText()
+  ).replaceAll(/\s/g, '')).toBe(confirmedText)
+
+  await page.goto('/patient')
+  await page.getByRole('button', { name: '退出' }).click()
+  await page.getByLabel('用户名').fill(account.username)
+  await page.getByLabel('密码').fill(account.password)
+  await page.getByRole('button', { name: '登录患者端' }).click()
+  await page.getByRole('button', { name: '退出' }).waitFor({ state: 'visible' })
+  await page.goto(`/patient/result/${account.caseId}`)
+  await expect.poll(async () => (
+    await page.getByLabel('已确认预约').innerText()
+  ).replaceAll(/\s/g, '')).toBe(confirmedText)
+  await expect(page.locator('body')).not.toContainText(/Demo|demo|演示|模拟|非医院真实号源|真实挂号|不是真实号源|不会进入真实挂号系统/)
+})
+
+for (const route of departmentRoutes) {
+  test(`routes a real complaint to ${route.department} and only its public doctors`, async ({ page }) => {
+    const result = await createPatientResultFromComplaint(page, route.complaint, `${route.department}患者`)
+
+    expect(result.departmentCode).toBe(route.code)
+    await expect(page.getByText(route.department, { exact: true }).first()).toBeVisible()
+    await expect(page.locator('.appointment-doctor')).toHaveCount(4)
+    for (const doctor of route.doctors) {
+      await expect(page.getByRole('heading', { name: doctor, exact: true })).toBeVisible()
+    }
+    for (const doctor of allPublicDoctors.filter((name) => !route.doctors.includes(name))) {
+      await expect(page.getByRole('heading', { name: doctor, exact: true })).toHaveCount(0)
+    }
+  })
+}
