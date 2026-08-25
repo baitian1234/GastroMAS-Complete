@@ -1,12 +1,13 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import type { ApiCaseAssignment, ApiPatientAnalysisJob } from '../../api/contracts'
+import type { ApiPatientAnalysisJob } from '../../api/contracts'
 import { safeErrorNotice, type SafeErrorNotice } from '../../api/safeError'
 import { useTriageService } from '../../app/serviceContext'
 import type { PatientCaseView } from '../../domain/triage/types'
 import { Button } from '../../ui/Button'
 import { InlineNotice } from '../../ui/InlineNotice'
 import { noticeToneForUrgency } from '../../ui/noticeTone'
+import { PatientAppointmentPanel } from './PatientAppointmentPanel'
 
 const urgencyLabel = {
   routine: '建议下一步',
@@ -30,12 +31,12 @@ export function PatientResult({
   result,
   onRestart,
   restarting = false,
-  assignment,
+  appointmentArea,
 }: {
   result: PatientCaseView
   onRestart?: () => void
   restarting?: boolean
-  assignment?: ApiCaseAssignment | null
+  appointmentArea?: ReactNode
 }) {
   const urgent = result.urgency !== 'routine'
   const noticeTone = noticeToneForUrgency(result.urgency)
@@ -100,11 +101,6 @@ export function PatientResult({
             <strong>{result.department}</strong>
           </section>
         )}
-        {assignment && <section className="result-assignment">
-          <span>接诊安排</span>
-          <strong>{assignment.doctorName ?? (assignment.status === 'waiting' ? '正在匹配医生' : '已分配接诊医生')}</strong>
-          <p>{assignment.status === 'accepted' ? '医生已开始接诊，可留意后续处置记录。' : assignment.status === 'completed' ? '本次接诊已完成。' : assignment.status === 'assigned' ? '病例已进入医生工作台，请耐心等待医生接诊。' : '系统会按建议科室和医生当前负载自动分配。'}</p>
-        </section>}
         {result.preparation.length > 0 && (
           <section className="result-preparation">
             <h2>就诊前可以先准备</h2>
@@ -113,6 +109,7 @@ export function PatientResult({
             </ol>
           </section>
         )}
+        {appointmentArea}
         {onRestart && (
           <Button disabled={restarting} variant="primary" onClick={onRestart}>
             {restarting ? '正在创建新病例…' : '重新导诊'}
@@ -233,22 +230,11 @@ export function PatientResultPage() {
   const [retrying, setRetrying] = useState(false)
   const [resubmitting, setResubmitting] = useState(false)
   const [restarting, setRestarting] = useState(false)
-  const [assignment, setAssignment] = useState<ApiCaseAssignment | null>(null)
   const resubmitInFlight = useRef(false)
 
   useEffect(() => {
     let active = true
     const controller = new AbortController()
-
-    const loadAssignmentBestEffort = async () => {
-      if (!service.getCaseAssignment) return
-      try {
-        const nextAssignment = await service.getCaseAssignment(caseId)
-        if (active) setAssignment(nextAssignment)
-      } catch {
-        if (active) setAssignment(null)
-      }
-    }
 
     const showUnknown = (reason: unknown) => {
       if (!active || controller.signal.aborted) return
@@ -259,7 +245,6 @@ export function PatientResultPage() {
     const run = async () => {
       setPhase('loading')
       setError(null)
-      setAssignment(null)
       try {
         let latest = await service.getPatientCase(caseId)
         if (!active) return
@@ -271,7 +256,6 @@ export function PatientResultPage() {
         }
         if (isReady(latest)) {
           setPhase('ready')
-          void loadAssignmentBestEffort()
           return
         }
         if (isFailed(latest)) {
@@ -312,7 +296,6 @@ export function PatientResultPage() {
           setResult(latest)
           if (isReady(latest)) {
             setPhase('ready')
-            void loadAssignmentBestEffort()
             return
           }
           if (isFailed(latest)) {
@@ -388,8 +371,9 @@ export function PatientResultPage() {
     setRestarting(true)
     setError(null)
     try {
-      await service.logoutPatient()
-      const newCaseId = await service.createSession()
+      const newCaseId = service.createOwnedSession
+        ? await service.createOwnedSession()
+        : await service.createSession()
       navigate(`/patient/triage/${newCaseId}`)
     } catch (reason) {
       setError(safeErrorNotice(reason))
@@ -400,7 +384,7 @@ export function PatientResultPage() {
   }
 
   if (phase === 'ready' && result) {
-    return <PatientResult result={result} assignment={assignment} onRestart={() => void restart()} restarting={restarting} />
+    return <PatientResult result={result} appointmentArea={<PatientAppointmentPanel caseId={result.id} />} onRestart={() => void restart()} restarting={restarting} />
   }
   if (phase === 'failed') {
     return (

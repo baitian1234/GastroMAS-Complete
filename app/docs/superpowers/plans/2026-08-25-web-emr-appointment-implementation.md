@@ -254,18 +254,18 @@
 - Modify: `app/web/src/features/patient/PatientWelcome.test.tsx`
 - Modify: `app/web/src/features/patient/patient.css`
 
-- [ ] Write failing appointment-panel tests for loading, retry, configured doctors, exact department, tags, match reason, slot selection, submit pending, confirmed summary, empty catalog/slots, slot conflict refresh, and timeout-then-GET recovery.
-- [ ] Write failing page tests proving the analysis summary renders before the appointment panel, an appointment failure does not hide analysis, and `getCaseAssignment()` is never called or displayed.
-- [ ] Write failing visibility tests: emergency/review-required/unmapped without a historical appointment does not show ordinary doctors; a historical appointment remains recoverable; the UI contains none of these strings: `Demo`, `demo`, `演示`, `模拟`, `非医院真实号源`, `真实挂号`, `不是真实号源`, `不会进入真实挂号系统`.
-- [ ] Write failing formal-account restart test: a logged-in patient creates a new owned session without logout or downgrade to a legacy session.
-- [ ] Write failing Asia/Shanghai formatting tests independent of the browser machine timezone.
-- [ ] Run the focused patient tests and confirm failure.
-- [ ] Implement the isolated appointment panel. Treat the server as the only appointment fact source; do not persist appointment truth in local storage.
-- [ ] Remove only PatientResult's internal-assignment request/state/UI. Keep service compatibility elsewhere.
-- [ ] For POST network uncertainty, issue GET first; if a booking exists show it, otherwise allow a deliberate retry. For slot conflict, refresh available options.
-- [ ] Add result-page-scoped desktop width and doctor-card grid styles matching the approved patient design. Collapse to one column at narrow widths and preserve existing patient pages.
-- [ ] Run `npm run test:run -- src/features/patient/appointmentFormatting.test.ts src/features/patient/PatientAppointmentPanel.test.tsx src/features/patient/PatientResult.test.tsx src/features/patient/PatientWelcome.test.tsx` and confirm green.
-- [ ] Run `npm run typecheck`, `npm run lint`, `git diff --check`, and commit `feat: add patient department appointment flow`.
+- [x] Write failing appointment-panel tests for loading, retry, configured doctors, exact department, tags, match reason, slot selection, submit pending, confirmed summary, empty catalog/slots, slot conflict refresh, and timeout-then-GET recovery.
+- [x] Write failing page tests proving the analysis summary renders before the appointment panel, an appointment failure does not hide analysis, and `getCaseAssignment()` is never called or displayed.
+- [x] Write failing visibility tests: emergency/review-required/unmapped without a historical appointment does not show ordinary doctors; a historical appointment remains recoverable; the UI contains none of these strings: `Demo`, `demo`, `演示`, `模拟`, `非医院真实号源`, `真实挂号`, `不是真实号源`, `不会进入真实挂号系统`.
+- [x] Write failing formal-account restart test: a logged-in patient creates a new owned session without logout or downgrade to a legacy session.
+- [x] Write failing Asia/Shanghai formatting tests independent of the browser machine timezone.
+- [x] Run the focused patient tests and confirm failure.
+- [x] Implement the isolated appointment panel. Treat the server as the only appointment fact source; do not persist appointment truth in local storage.
+- [x] Remove only PatientResult's internal-assignment request/state/UI. Keep service compatibility elsewhere.
+- [x] For POST network uncertainty, issue GET first; if a booking exists show it, otherwise allow a deliberate retry. For slot conflict, refresh available options.
+- [x] Add result-page-scoped desktop width and doctor-card grid styles matching the approved patient design. Collapse to one column at narrow widths and preserve existing patient pages.
+- [x] Run `npm run test:run -- src/features/patient/appointmentFormatting.test.ts src/features/patient/PatientAppointmentPanel.test.tsx src/features/patient/PatientResult.test.tsx src/features/patient/PatientWelcome.test.tsx` and confirm green.
+- [x] Run `npm run typecheck`, `npm run lint`, `git diff --check`, and commit `feat: add patient department appointment flow`.
 
 ## Task 10: Option questions become ordered multi-select
 

@@ -193,18 +193,49 @@ describe('PatientResult', () => {
   })
 
   it('keeps the completed analysis visible when assignment lookup fails', async () => {
+    const getCaseAssignment = vi.fn()
     renderPatientResultPage((service) => {
       vi.spyOn(service, 'getPatientCase').mockResolvedValue(readyResult)
       Object.assign(service, {
-        getCaseAssignment: vi.fn().mockRejectedValue(
-          new Error('private assignment service detail'),
-        ),
+        getCaseAssignment,
+        getAppointmentOptions: vi.fn().mockResolvedValue({
+          caseId: readyResult.id,
+          date: '2026-08-25',
+          timezone: 'Asia/Shanghai',
+          department: { code: 'gastroenterology', name: '消化内科' },
+          visitDirection: '消化系统炎症性疾病',
+          doctors: [],
+          appointment: null,
+        }),
       })
     })
 
     expect(await screen.findByRole('heading', { name: '建议尽快就医' })).toBeInTheDocument()
     expect(screen.getByText('消化系统炎症性疾病')).toBeInTheDocument()
-    expect(screen.queryByText(/private assignment service detail/)).not.toBeInTheDocument()
+    expect(getCaseAssignment).not.toHaveBeenCalled()
+    expect(screen.queryByText('接诊安排')).not.toBeInTheDocument()
+  })
+
+  it('keeps the analysis summary before the independent appointment area', async () => {
+    renderPatientResultPage((service) => {
+      vi.spyOn(service, 'getPatientCase').mockResolvedValue(readyResult)
+      Object.assign(service, {
+        getAppointmentOptions: vi.fn().mockResolvedValue({
+          caseId: readyResult.id,
+          date: '2026-08-25',
+          timezone: 'Asia/Shanghai',
+          department: { code: 'gastroenterology', name: '消化内科' },
+          visitDirection: '消化系统炎症性疾病',
+          doctors: [],
+          appointment: null,
+        }),
+      })
+    })
+
+    const advice = await screen.findByRole('heading', { name: '供就医沟通参考' })
+    const booking = await screen.findByRole('heading', { name: '今天可选择的医生' })
+    expect(advice.compareDocumentPosition(booking) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(document.body.textContent).not.toMatch(/Demo|demo|演示|模拟|非医院真实号源|真实挂号|不是真实号源|不会进入真实挂号系统/)
   })
 
   it('aborts in-flight polling when the result page unmounts', async () => {
@@ -296,21 +327,23 @@ describe('PatientResult', () => {
     expect(await screen.findByRole('heading', { name: '建议尽快就医' })).toBeInTheDocument()
   })
 
-  it('logs out the old patient session before creating a fresh case', async () => {
+  it('creates a fresh owned case without logging out or downgrading an authenticated patient', async () => {
     const logout = vi.fn().mockResolvedValue(undefined)
-    const create = vi.fn().mockResolvedValue('fresh-case')
+    const create = vi.fn().mockResolvedValue('must-not-create')
+    const createOwned = vi.fn().mockResolvedValue('fresh-case')
     renderPatientResultPage((service) => {
       vi.spyOn(service, 'getPatientCase').mockResolvedValue(readyResult)
       vi.spyOn(service, 'logoutPatient').mockImplementation(logout)
       vi.spyOn(service, 'createSession').mockImplementation(create)
+      Object.assign(service, { createOwnedSession: createOwned })
     })
 
     expect(await screen.findByRole('heading', { name: '建议尽快就医' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: '重新导诊' }))
 
     expect(await screen.findByText('新病例问卷')).toBeInTheDocument()
-    expect(logout).toHaveBeenCalledOnce()
-    expect(create).toHaveBeenCalledOnce()
-    expect(logout.mock.invocationCallOrder[0]).toBeLessThan(create.mock.invocationCallOrder[0])
+    expect(createOwned).toHaveBeenCalledOnce()
+    expect(logout).not.toHaveBeenCalled()
+    expect(create).not.toHaveBeenCalled()
   })
 })
