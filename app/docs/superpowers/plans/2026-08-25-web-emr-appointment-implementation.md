@@ -202,14 +202,14 @@
 - Modify: `app/web/src/test/fixtures/MockTriageService.ts`
 - Modify: `app/web/src/test/fixtures/scenarios.ts`
 
-- [ ] Write failing strict-guard tests for `departmentCode`, appointment options/doctor/slot/snapshot DTOs, doctor EMR detail fields, nested extra keys, invalid ISO strings, wrong/null types, and nullable unanswered clarification answers.
-- [ ] Write failing service tests for appointment GET/POST paths, `credentials`, CSRF, UUID idempotency key, response status mapping, and no appointment write to local storage.
-- [ ] Write failing mappings for patient `departmentCode` and doctor detail name/history fields.
-- [ ] Run `npm run test:run -- src/api/contracts.test.ts src/api/safeError.test.ts src/services/ApiTriageService.test.ts src/domain/triage/projections.test.ts` in `app/web` and confirm failure.
-- [ ] Add strict runtime guards and domain types. Do not reuse internal `DoctorRegistrationInput.departmentCode` for the public catalog.
-- [ ] Add `getAppointmentOptions` and `createAppointment` to the service interface/client using the existing HTTP client security and idempotency machinery.
-- [ ] Register safe appointment errors and update all fixtures with explicit safe defaults.
-- [ ] Run the focused tests, `npm run typecheck`, `git diff --check`, and commit `feat: add frontend emr and appointment contracts`.
+- [x] Write failing strict-guard tests for `departmentCode`, appointment options/doctor/slot/snapshot DTOs, doctor EMR detail fields, nested extra keys, invalid ISO strings, wrong/null types, and nullable unanswered clarification answers.
+- [x] Write failing service tests for appointment GET/POST paths, `credentials`, CSRF, UUID idempotency key, response status mapping, and no appointment write to local storage.
+- [x] Write failing mappings for patient `departmentCode` and doctor detail name/history fields.
+- [x] Run the focused tests and confirm the expected strict-contract failures.
+- [x] Add strict runtime guards and domain types. Do not reuse internal `DoctorRegistrationInput.departmentCode` for the public catalog.
+- [x] Add `getAppointmentOptions` and `createAppointment` to the service interface/client using the existing HTTP client security and idempotency machinery.
+- [x] Register safe appointment errors and update all fixtures with explicit safe defaults.
+- [x] Run the focused tests (42 passed), `npm run typecheck`, `npm run lint`, and `git diff --check`.
 
 ## Task 8: Shared doctor EMR body and three-state integration
 

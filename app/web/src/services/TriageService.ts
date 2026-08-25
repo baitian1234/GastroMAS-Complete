@@ -11,6 +11,8 @@ import type {
   ApiQuestionnaire,
   ApiCriticalAssessment,
   ApiClarificationExchange,
+  ApiAppointment,
+  ApiAppointmentOptions,
   ClarificationAnswerInput,
   DoctorCaseFilters,
   FeedbackInput,
@@ -85,6 +87,12 @@ export interface RemoteTriageService extends TriageService {
     input: ClarificationInput,
   ): Promise<ApiClarificationExchange>
   getCaseAssignment?(caseId: string): Promise<ApiCaseAssignment>
+  getAppointmentOptions?(caseId: string): Promise<ApiAppointmentOptions>
+  createAppointment?(
+    caseId: string,
+    doctorCode: string,
+    startsAt: string,
+  ): Promise<ApiAppointment>
   registerDoctor?(input: DoctorRegistrationInput): Promise<ApiAccountIdentity>
   loginDoctorAccount?(username: string, password: string): Promise<ApiAccountIdentity>
   getDoctorProfile?(): Promise<ApiDoctorProfile>

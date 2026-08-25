@@ -10,6 +10,7 @@ export function toPatientView(caseData: TriageCase): PatientCaseView {
         ? 'succeeded'
         : caseData.status === 'draft' ? 'not_started' : 'running',
     department: caseData.patientResult.department,
+    departmentCode: null,
     urgency: caseData.urgency,
     action: caseData.patientResult.action,
     possibleDirections: [],
@@ -35,5 +36,8 @@ export function toDoctorView(caseData: TriageCase): DoctorCaseView {
     updatedAt: clone.createdAt,
     revision: 0,
     priorityQuestions: [...clone.clinicalAnalysis.criticGaps],
+    patientName: null,
+    presentIllness: '',
+    clarificationHistory: [],
   }
 }

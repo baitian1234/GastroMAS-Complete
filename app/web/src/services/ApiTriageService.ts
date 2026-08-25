@@ -22,6 +22,8 @@ import type {
   ApiRevision,
   ApiCriticalAssessment,
   ApiClarificationExchange,
+  ApiAppointment,
+  ApiAppointmentOptions,
   DoctorCaseFilters,
   FeedbackInput,
   RevisionInput,
@@ -47,6 +49,8 @@ import {
   isApiRevision,
   isApiCriticalAssessment,
   isApiClarificationExchange,
+  isApiAppointment,
+  isApiAppointmentOptions,
 } from '../api/contracts'
 import { ApiProblemError } from '../api/problem'
 import type {
@@ -263,6 +267,28 @@ export class ApiTriageService implements RemoteTriageService {
     return await this.client.get<ApiCaseAssignment>(
       `/patient/cases/${encodeURIComponent(caseId)}/assignment`,
       { validate: isApiCaseAssignment },
+    )
+  }
+
+  async getAppointmentOptions(caseId: string): Promise<ApiAppointmentOptions> {
+    return await this.client.get<ApiAppointmentOptions>(
+      `/patient/cases/${encodeURIComponent(caseId)}/appointment-options`,
+      { validate: isApiAppointmentOptions },
+    )
+  }
+
+  async createAppointment(
+    caseId: string,
+    doctorCode: string,
+    startsAt: string,
+  ): Promise<ApiAppointment> {
+    return await this.client.post<ApiAppointment>(
+      `/patient/cases/${encodeURIComponent(caseId)}/appointment`,
+      { doctorCode, startsAt },
+      {
+        idempotencyKey: this.createOperationId(),
+        validate: isApiAppointment,
+      },
     )
   }
 
@@ -623,6 +649,7 @@ function toPatientCaseView(value: ApiPatientCase): PatientCaseView {
     status: value.status,
     analysisStatus: value.analysisStatus,
     department: value.department,
+    departmentCode: value.departmentCode,
     urgency: value.urgency,
     action: value.action,
     possibleDirections: [...value.possibleDirections],
@@ -713,6 +740,9 @@ function toDoctorCaseView(detail: ApiDoctorCaseDetail): DoctorCaseView {
       ...(value.consultation.completedAt ? { completedAt: value.consultation.completedAt } : {}),
     },
     priorityQuestions: [...value.priorityQuestions],
+    patientName: detail.patientName,
+    presentIllness: detail.presentIllness,
+    clarificationHistory: structuredClone(detail.clarificationHistory),
     updatedAt: value.updatedAt,
     revision: value.revision,
   }

@@ -14,6 +14,7 @@ const readyResult: PatientCaseView = {
   status: 'waiting',
   analysisStatus: 'succeeded',
   department: '消化内科',
+  departmentCode: 'gastroenterology',
   urgency: 'priority',
   action: '建议尽快前往医院就诊',
   possibleDirections: ['消化系统炎症性疾病', '功能性胃肠病'],

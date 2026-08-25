@@ -104,6 +104,7 @@ export interface PatientCaseView {
   status: CaseStatus
   analysisStatus: AnalysisStatus
   department: string | null
+  departmentCode: string | null
   urgency: Urgency
   action: string | null
   possibleDirections: string[]
@@ -144,4 +145,16 @@ export interface DoctorCaseView extends TriageCase {
   updatedAt: string
   revision: number
   priorityQuestions: string[]
+  patientName: string | null
+  presentIllness: string
+  clarificationHistory: DoctorClarificationHistory[]
+}
+
+export interface DoctorClarificationHistory {
+  round: number
+  promptAnswers: Array<{
+    promptId: string
+    promptText: string
+    answerText: string | null
+  }>
 }

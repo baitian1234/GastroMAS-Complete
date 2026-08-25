@@ -33,6 +33,7 @@ function patientCase(revision: number, overrides: Record<string, unknown> = {}) 
     analysisStatus: revision < 2 ? 'not_started' : 'succeeded',
     urgency: 'routine',
     department: '消化内科',
+    departmentCode: 'gastroenterology',
     action: '建议预约消化内科门诊。',
     possibleDirections: revision < 2 ? [] : ['功能性消化不良'],
     recommendedExams: revision < 2 ? [] : ['血常规'],
@@ -155,7 +156,13 @@ function doctorCase(
 }
 
 function doctorDetail(revision: number, overrides: Record<string, unknown> = {}) {
-  return { case: doctorCase(revision, overrides), revisions: [] }
+  return {
+    case: doctorCase(revision, overrides),
+    patientName: null,
+    presentIllness: '',
+    clarificationHistory: [],
+    revisions: [],
+  }
 }
 
 function doctorQueueItem(revision: number) {
@@ -578,6 +585,9 @@ describe('ApiTriageService', () => {
           status: 'completed',
           consultation: { ...savedConsultation, assessment: '修订后的判断', completedAt: NOW },
         }),
+        patientName: null,
+        presentIllness: '',
+        clarificationHistory: [],
         revisions: [{
           id: 'revision-1',
           field: 'assessment',
@@ -847,4 +857,52 @@ describe('ApiTriageService', () => {
       })
     },
   )
+
+  it('gets appointment options and creates a booking without local persistence', async () => {
+    const appointment = {
+      id: '60c503da-0065-42f7-a6ca-312790df8392',
+      caseId: CASE_ID,
+      doctorCode: 'doctor-public-1',
+      doctorName: '刘明坤',
+      departmentCode: 'pediatric_surgery',
+      departmentName: '小儿外科',
+      startsAt: '2026-08-25T01:30:00Z',
+      endsAt: '2026-08-25T01:50:00Z',
+      createdAt: '2026-08-25T00:10:00Z',
+      timezone: 'Asia/Shanghai' as const,
+    }
+    const fetcher = sequenceFetcher(
+      jsonResponse({
+        caseId: CASE_ID,
+        date: '2026-08-25',
+        timezone: 'Asia/Shanghai',
+        department: { code: 'pediatric_surgery', name: '小儿外科' },
+        visitDirection: '急性阑尾炎（待排除）',
+        doctors: [],
+        appointment: null,
+      }),
+      jsonResponse(appointment, 201),
+    )
+    const service = new ApiTriageService(
+      new HttpClient({ baseUrl: '/api/v1', fetcher }),
+      new PatientResumeRepository(localStorage),
+      { createOperationId: () => '82df75ae-fb30-443f-960d-4737f3fce950' },
+    )
+    const before = localStorage.length
+
+    await expect(service.getAppointmentOptions(CASE_ID)).resolves.toMatchObject({
+      department: { code: 'pediatric_surgery' },
+    })
+    await expect(service.createAppointment(
+      CASE_ID,
+      appointment.doctorCode,
+      appointment.startsAt,
+    )).resolves.toEqual(appointment)
+
+    expect(requestAt(fetcher, 1).headers.get('Idempotency-Key')).toBe(
+      '82df75ae-fb30-443f-960d-4737f3fce950',
+    )
+    expect(requestAt(fetcher, 1).headers.get('X-CSRF-Token')).toBe('patient-csrf')
+    expect(localStorage.length).toBe(before)
+  })
 })

@@ -62,6 +62,7 @@ export interface ApiPatientCase {
   analysisStatus: ApiAnalysisStatus
   urgency: ApiUrgency
   department: string | null
+  departmentCode: string | null
   action: string | null
   possibleDirections: string[]
   recommendedExams: string[]
@@ -357,7 +358,67 @@ export interface RevisionInput {
 
 export interface ApiDoctorCaseDetail {
   case: ApiDoctorCase
+  patientName: string | null
+  presentIllness: string
+  clarificationHistory: ApiDoctorClarificationHistory[]
   revisions: ApiRevision[]
+}
+
+export interface ApiDoctorClarificationPromptAnswer {
+  promptId: string
+  promptText: string
+  answerText: string | null
+}
+
+export interface ApiDoctorClarificationHistory {
+  round: number
+  promptAnswers: ApiDoctorClarificationPromptAnswer[]
+}
+
+export interface ApiAppointmentDepartment {
+  code: string
+  name: string
+}
+
+export interface ApiAppointmentSlot {
+  startsAt: string
+  endsAt: string
+  displayTime: string
+}
+
+export interface ApiAppointmentDoctor {
+  doctorCode: string
+  displayName: string
+  title: string
+  departmentName: string
+  bio: string
+  specialtyTags: string[]
+  matchReason: string
+  sourceUrl: string
+  slots: ApiAppointmentSlot[]
+}
+
+export interface ApiAppointment {
+  id: string
+  caseId: string
+  doctorCode: string
+  doctorName: string
+  departmentCode: string
+  departmentName: string
+  startsAt: string
+  endsAt: string
+  createdAt: string
+  timezone: 'Asia/Shanghai'
+}
+
+export interface ApiAppointmentOptions {
+  caseId: string
+  date: string
+  timezone: 'Asia/Shanghai'
+  department: ApiAppointmentDepartment
+  visitDirection: string | null
+  doctors: ApiAppointmentDoctor[]
+  appointment: ApiAppointment | null
 }
 
 export type FeedbackCategory = 'helpful' | 'incorrect' | 'unsafe' | 'missing_information' | 'other'
@@ -559,12 +620,13 @@ export function isApiAnalysisAccepted(value: unknown): value is ApiAnalysisAccep
 
 export function isApiPatientCase(value: unknown): value is ApiPatientCase {
   return isRecord(value) && hasOnlyKeys(value, [
-    'id', 'status', 'analysisStatus', 'urgency', 'department', 'action',
+    'id', 'status', 'analysisStatus', 'urgency', 'department', 'departmentCode', 'action',
     'possibleDirections', 'recommendedExams', 'management', 'preparation',
     'safetyNotice', 'job', 'updatedAt', 'revision',
   ]) && isUuid(value.id) && isSetMember(value.status, CASE_STATUSES) &&
     isSetMember(value.analysisStatus, ANALYSIS_STATUSES) &&
     isSetMember(value.urgency, URGENCIES) && isNullableString(value.department) &&
+    isNullableString(value.departmentCode) &&
     isNullableString(value.action) && isPatientAdviceArray(value.possibleDirections) &&
     isPatientAdviceArray(value.recommendedExams) && isPatientAdviceArray(value.management) &&
     isStringArray(value.preparation) &&
@@ -596,9 +658,34 @@ export function isApiDoctorQueue(value: unknown): value is ApiDoctorQueue {
 }
 
 export function isApiDoctorCaseDetail(value: unknown): value is ApiDoctorCaseDetail {
-  return isRecord(value) && hasOnlyKeys(value, ['case', 'revisions']) &&
+  return isRecord(value) && hasOnlyKeys(value, [
+    'case', 'patientName', 'presentIllness', 'clarificationHistory', 'revisions',
+  ]) &&
     isApiDoctorCase(value.case) &&
+    isNullableString(value.patientName) && isString(value.presentIllness) &&
+    value.presentIllness.length <= 8_000 &&
+    isArrayOf(value.clarificationHistory, isApiDoctorClarificationHistory) &&
     isArrayOf(value.revisions, isApiRevision)
+}
+
+export function isApiAppointmentOptions(value: unknown): value is ApiAppointmentOptions {
+  return isRecord(value) && hasOnlyKeys(value, [
+    'caseId', 'date', 'timezone', 'department', 'visitDirection', 'doctors', 'appointment',
+  ]) && isUuid(value.caseId) && isIsoDate(value.date) && value.timezone === 'Asia/Shanghai' &&
+    isApiAppointmentDepartment(value.department) && isNullableString(value.visitDirection) &&
+    isArrayOf(value.doctors, isApiAppointmentDoctor) &&
+    (value.appointment === null || isApiAppointment(value.appointment))
+}
+
+export function isApiAppointment(value: unknown): value is ApiAppointment {
+  return isRecord(value) && hasOnlyKeys(value, [
+    'id', 'caseId', 'doctorCode', 'doctorName', 'departmentCode', 'departmentName',
+    'startsAt', 'endsAt', 'createdAt', 'timezone',
+  ]) && isUuid(value.id) && isUuid(value.caseId) && isString(value.doctorCode) &&
+    isString(value.doctorName) && isString(value.departmentCode) &&
+    isString(value.departmentName) && isIsoDateTime(value.startsAt) &&
+    isIsoDateTime(value.endsAt) && isIsoDateTime(value.createdAt) &&
+    value.timezone === 'Asia/Shanghai'
 }
 
 export function isApiRevision(value: unknown): value is ApiRevision {
@@ -763,6 +850,46 @@ function isApiAnalysisJob(value: unknown): value is ApiAnalysisJob {
     isString(value.createdAt) && isString(value.updatedAt)
 }
 
+function isApiDoctorClarificationHistory(
+  value: unknown,
+): value is ApiDoctorClarificationHistory {
+  return isRecord(value) && hasOnlyKeys(value, ['round', 'promptAnswers']) &&
+    Number.isSafeInteger(value.round) && Number(value.round) >= 1 &&
+    isArrayOf(value.promptAnswers, isApiDoctorClarificationPromptAnswer) &&
+    value.promptAnswers.length <= 3
+}
+
+function isApiDoctorClarificationPromptAnswer(
+  value: unknown,
+): value is ApiDoctorClarificationPromptAnswer {
+  return isRecord(value) && hasOnlyKeys(value, [
+    'promptId', 'promptText', 'answerText',
+  ]) && isString(value.promptId) && isString(value.promptText) &&
+    isNullableString(value.answerText)
+}
+
+function isApiAppointmentDepartment(value: unknown): value is ApiAppointmentDepartment {
+  return isRecord(value) && hasOnlyKeys(value, ['code', 'name']) &&
+    isString(value.code) && isString(value.name)
+}
+
+function isApiAppointmentDoctor(value: unknown): value is ApiAppointmentDoctor {
+  return isRecord(value) && hasOnlyKeys(value, [
+    'doctorCode', 'displayName', 'title', 'departmentName', 'bio',
+    'specialtyTags', 'matchReason', 'sourceUrl', 'slots',
+  ]) && isString(value.doctorCode) && isString(value.displayName) &&
+    isString(value.title) && isString(value.departmentName) && isString(value.bio) &&
+    isStringArray(value.specialtyTags) && isString(value.matchReason) &&
+    isString(value.sourceUrl) && isArrayOf(value.slots, isApiAppointmentSlot)
+}
+
+function isApiAppointmentSlot(value: unknown): value is ApiAppointmentSlot {
+  return isRecord(value) && hasOnlyKeys(value, [
+    'startsAt', 'endsAt', 'displayTime',
+  ]) && isIsoDateTime(value.startsAt) && isIsoDateTime(value.endsAt) &&
+    isString(value.displayTime)
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
@@ -808,6 +935,16 @@ function isSetMember<T>(value: unknown, values: ReadonlySet<T>): value is T {
 
 function isUuid(value: unknown): value is string {
   return typeof value === 'string' && UUID_V4.test(value)
+}
+
+function isIsoDate(value: unknown): value is string {
+  return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) &&
+    !Number.isNaN(Date.parse(`${value}T00:00:00Z`))
+}
+
+function isIsoDateTime(value: unknown): value is string {
+  return typeof value === 'string' && /(?:Z|[+-]\d{2}:\d{2})$/.test(value) &&
+    !Number.isNaN(Date.parse(value))
 }
 
 function isRevision(value: unknown): value is number {

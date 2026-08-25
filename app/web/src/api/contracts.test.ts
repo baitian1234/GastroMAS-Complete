@@ -3,6 +3,8 @@ import {
   isApiClarificationExchange,
   isApiCriticalAssessment,
   isApiPatientMedicalRecord,
+  isApiAppointmentOptions,
+  isApiDoctorCaseDetail,
 } from './contracts'
 
 const CASE_ID = '123e4567-e89b-42d3-a456-426614174000'
@@ -104,5 +106,44 @@ describe('Critical API runtime contracts', () => {
       ...record,
       presentIllness: '症'.repeat(8_001),
     })).toBe(false)
+  })
+
+  it('strictly validates appointment and doctor EMR extensions', () => {
+    const appointment = {
+      id: '123e4567-e89b-42d3-a456-426614174010',
+      caseId: CASE_ID,
+      doctorCode: 'doctor-public-1',
+      doctorName: '刘明坤',
+      departmentCode: 'pediatric_surgery',
+      departmentName: '小儿外科',
+      startsAt: '2026-08-25T01:30:00Z',
+      endsAt: '2026-08-25T01:50:00Z',
+      createdAt: '2026-08-25T00:10:00Z',
+      timezone: 'Asia/Shanghai',
+    }
+    const options = {
+      caseId: CASE_ID,
+      date: '2026-08-25',
+      timezone: 'Asia/Shanghai',
+      department: { code: 'pediatric_surgery', name: '小儿外科' },
+      visitDirection: '急性阑尾炎（待排除）',
+      doctors: [],
+      appointment,
+    }
+    expect(isApiAppointmentOptions(options)).toBe(true)
+    expect(isApiAppointmentOptions({ ...options, date: 'not-a-date' })).toBe(false)
+    expect(isApiAppointmentOptions({ ...options, internalAssignment: 'doctor-b' })).toBe(false)
+
+    const detail = {
+      case: {},
+      patientName: null,
+      presentIllness: '',
+      clarificationHistory: [{
+        round: 1,
+        promptAnswers: [{ promptId: 'pain', promptText: '哪里痛？', answerText: null }],
+      }],
+      revisions: [],
+    }
+    expect(isApiDoctorCaseDetail(detail)).toBe(false)
   })
 })
