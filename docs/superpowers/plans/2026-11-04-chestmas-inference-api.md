@@ -58,4 +58,4 @@
 - [x] Verify new default knowledge in the existing runtime and API; document real-provider availability accurately.
 - [x] Run full backend suite; address related regressions and explicitly identify pre-existing failures.
 - [x] Obtain independent review, fix material findings and rerun affected checks.
-- [ ] Integrate reviewed changes into the user's checkout and verify source delivery data remains unchanged.
+- [x] Integrate reviewed changes into the user's checkout and verify source delivery data remains unchanged.

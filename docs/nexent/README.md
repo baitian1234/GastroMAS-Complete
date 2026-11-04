@@ -134,6 +134,19 @@ Nexent 还需在其任务上下文保存 `input_gaps`（来源 ID、读取失败
 
 Apifox 官方 CLI 的本地场景结构与 Postman 导入格式不同；本项目场景文件按已安装官方运行器结构生成，未经 GUI 导出。桌面版安装完成，但本机 CUA 原生连接不可用，所以实际请求使用官方 Apifox CLI 执行。结果见 [apifox-test-result.json](apifox-test-result.json)。
 
+在仓库根目录复跑已配置的本机场景：
+
+```bash
+npx --yes apifox-cli@2.2.12 run \
+  docs/nexent/examples/chestmas.apifox-cli.json \
+  --variables app/backend/var/apifox/environment.apifox.json \
+  --timeout-request 120000 \
+  --out-dir app/backend/var/apifox \
+  --out-file 'chestmas-{GENERATE_TIME}' -r cli,json,html
+```
+
+完整验收摘要见 [verification.json](verification.json)，包括合并后后端测试、跳过原因、知识库完整性和真实模型验证边界。
+
 复现 Nexent 转换检查需要隔离环境安装 `fastmcp==2.14.7`，避免改变主运行环境：
 
 ```bash

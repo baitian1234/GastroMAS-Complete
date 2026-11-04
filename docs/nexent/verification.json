@@ -1,0 +1,58 @@
+{
+  "verified_date": "2026-11-04",
+  "implementation_commit": "30d8c51",
+  "integrated_branch": "feat/voice-agent-flow",
+  "backend_tests": {
+    "passed": 1096,
+    "skipped": 2,
+    "failed": 0,
+    "skip_reason": "Two existing speech tests require optional av package",
+    "command": ".venv/bin/python -m pytest -q -rs",
+    "duration_seconds": 26.46
+  },
+  "runtime": {
+    "base_url": "http://127.0.0.1:8001",
+    "mode": "kg_only",
+    "kg_version": "chestmas-v1-c0e1e330a3ca8457",
+    "nodes": 195,
+    "edges": 388,
+    "documents": 2667,
+    "index_collections": {
+      "text_units": 2667,
+      "entities": 195,
+      "communities": 12
+    },
+    "default_legacy_app_runtime_smoke": true,
+    "live_openapi_matches_exports": true
+  },
+  "apifox": {
+    "desktop_installed_version": "2.8.53",
+    "cli_version": "2.2.12",
+    "http_requests": 20,
+    "assertions": 39,
+    "failed_assertions": 0,
+    "receipt": "apifox-test-result.json",
+    "gui_automation_verified": false
+  },
+  "nexent": {
+    "deployed_platform_version": "2.6.1",
+    "converter_fastmcp_version": "2.14.7",
+    "tools": 10,
+    "actual_mcp_http_calls": 17,
+    "receipt": "compatibility-result.json",
+    "remote_service_modified": false
+  },
+  "delivery_source_integrity": {
+    "files_checked": 30,
+    "changed": 0
+  },
+  "real_model_validation": {
+    "llm_called": false,
+    "image_model_configured": false,
+    "clinical_correctness_evaluated": false
+  },
+  "dependencies": {
+    "pip_check": "passed",
+    "compileall": "passed"
+  }
+}
