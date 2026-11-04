@@ -1,5 +1,10 @@
 # GastroMAS Complete
 
+当前应用默认知识库已切换到 **ChestMAS 胸部影像三层图谱**。新增的推理 API 入口为
+`gastromas_api.inference.main:app`，提供 Nexent M1–M4 四组、10 个 Tool：输入处理、图谱映射/查询、
+两次调用同一接口的跨层推理，以及审查/来源核验。完整接入、启动与 Apifox 验证见
+[ChestMAS / Nexent 接入说明](docs/nexent/README.md)。既有患者/医生 Web 入口仍保留。
+
 这是 GastroMAS 当前完整项目的代码型单仓库快照，用于私有协作。仓库保留研究、建图、实验、论文、后端、Web 和微信小程序代码，但不包含任何医院病例、OCR、教材清洗数据、公共评测数据、知识图谱成品、知识索引或运行时数据库。
 
 ## 目录结构
@@ -39,8 +44,8 @@ GastroMAS-Complete/
 cd app/backend
 uv sync --extra speech-qwen --extra test --locked
 .venv/bin/python scripts/build_knowledge_index.py \
-  --kg-dir data/kg \
-  --index-dir var/knowledge-index
+  --kg-dir data/chestmas \
+  --index-dir var/chestmas-index
 export GASTROMAS_AGENT_MODE=agents
 export GASTROMAS_EXTERNAL_LLM_ENABLED=true
 export GASTROMAS_CRITICAL_AGENT_MODE=llm

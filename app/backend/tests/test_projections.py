@@ -6,6 +6,8 @@ from datetime import UTC, datetime, timedelta, timezone
 import pytest
 from pydantic import ValidationError
 
+from gastromas_api.agent.kg_only import KG_ONLY_PROVIDER
+
 from gastromas_api.agent.runtime import (
     AnalysisProvenance,
     AnalysisResult,
@@ -278,6 +280,21 @@ def test_patient_needs_review_gets_provisional_advice_without_reasoning() -> Non
         for fragment in FORBIDDEN_PATIENT_OR_QUEUE_FRAGMENTS
         for key in keys
     )
+
+
+@pytest.mark.parametrize("needs_review", [False, True])
+def test_offline_graph_candidates_stay_doctor_only_even_with_decision_fields(needs_review: bool) -> None:
+    analysis = analysis_result(needs_review=needs_review)
+    analysis.provenance = analysis.provenance.model_copy(update={"provider": KG_ONLY_PROVIDER})
+
+    patient = to_patient_view(case_source(), analysis, SafetyResult.routine())
+    doctor = to_doctor_case_view(case_source(), analysis, SafetyResult.routine(), None)
+
+    assert patient.possible_directions == []
+    assert patient.recommended_exams == []
+    assert patient.management == []
+    assert any(item.detail == "推荐检查" for item in doctor.decisions)
+    assert doctor.provenance.provider == KG_ONLY_PROVIDER
 
 
 def test_patient_contract_field_set_does_not_expand() -> None:

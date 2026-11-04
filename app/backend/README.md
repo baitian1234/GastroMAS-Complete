@@ -1,5 +1,10 @@
 # GastroMAS Backend
 
+默认 KG 与索引已切换为 ChestMAS：`data/chestmas/`、`var/chestmas-index/`。
+独立 Nexent 推理 API 使用 `gastromas_api.inference.main:app`（本地 8001 端口），
+原 Web API 仍使用 `gastromas_api.main:app`。四组 API、MCP 格式和本地测试见
+[接入说明](../../docs/nexent/README.md)。
+
 FastAPI 后端提供患者 EMR、Critical Agent 补问闸门，以及异步 Diagnosis Agent
 （默认复用现有四阶段 `AgentRuntime`）通道。
 

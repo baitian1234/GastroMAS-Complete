@@ -207,6 +207,7 @@ class KnowledgeIndex:
     records: dict[str, tuple[dict[str, Any], ...]]
     vectors: dict[str, np.ndarray]
     embedder: HashingEmbedder
+    domain: str = "gastro"
 
     @classmethod
     def build(cls, kg_dir: Path, index_dir: Path) -> "KnowledgeIndex":
@@ -240,7 +241,7 @@ class KnowledgeIndex:
             filename: _sha256(index_dir / filename) for filename in sorted(ARTIFACT_FILES)
         }
         manifest = IndexManifest(
-            version=INDEX_VERSION,
+            version=_expected_index_version(graph),
             embedder=embedder.fingerprint,
             vector_dimension=embedder.dimension,
             kg_version=kg_manifest.version,
@@ -261,14 +262,14 @@ class KnowledgeIndex:
             manifest = IndexManifest.from_bytes(
                 _read_regular_file(directory_fd, "manifest.json")
             )
-            if manifest.version != INDEX_VERSION:
-                raise RetrievalError("index build version is stale")
             if manifest.embedder != EMBEDDER_FINGERPRINT:
                 raise RetrievalError("embedder fingerprint does not match runtime")
             if manifest.vector_dimension != VECTOR_DIMENSION:
                 raise RetrievalError("vector dimension does not match runtime")
 
             graph, kg_manifest, kg_manifest_hash = _load_kg_identity(kg_dir)
+            if manifest.version != _expected_index_version(graph):
+                raise RetrievalError("index build version is stale")
             if (
                 manifest.kg_version != kg_manifest.version
                 or not hmac.compare_digest(
@@ -318,12 +319,17 @@ class KnowledgeIndex:
             records=records,
             vectors=vectors,
             embedder=HashingEmbedder(),
+            domain=graph.domain,
         )
 
     def search(
         self, text: str, top_k: Mapping[str, int]
     ) -> dict[str, list[dict[str, Any]]]:
         limits = _validate_top_k(top_k)
+        if self.domain == "chest":
+            from .chestmas import expand_query
+
+            text = expand_query(text)
         query = self.embedder.embed(text)
         if not query.any():
             return {name: [] for name in COLLECTIONS}
@@ -353,6 +359,14 @@ class KnowledgeIndex:
                 )
             results[name] = rows
         return results
+
+
+def _expected_index_version(graph: GraphSnapshot) -> str:
+    if graph.domain == "chest":
+        from .chestmas import ALIAS_VERSION
+
+        return f"{INDEX_VERSION}-{ALIAS_VERSION}"
+    return INDEX_VERSION
 
 
 def _compact_ws(text: str) -> str:
@@ -560,7 +574,7 @@ def _build_entity_records(graph: GraphSnapshot) -> list[dict[str, Any]]:
                 "citation": f"kg:entity:{node_id}",
                 "title": name,
                 "kind": "entity",
-                "source": "GastroMAS merged KG",
+                "source": "ChestMAS KG" if graph.domain == "chest" else "GastroMAS merged KG",
                 "text": "。".join(parts) + "。",
                 "metadata": {
                     "node_id": node_id,
@@ -611,7 +625,7 @@ def _build_community_records(graph: GraphSnapshot) -> list[dict[str, Any]]:
                 "citation": f"kg:community:{mechanism_id}",
                 "title": name,
                 "kind": "mechanism_community",
-                "source": "GastroMAS merged KG",
+                "source": "ChestMAS KG" if graph.domain == "chest" else "GastroMAS merged KG",
                 "text": "。".join(parts) + "。",
                 "metadata": {
                     "mechanism_node_id": mechanism_id,

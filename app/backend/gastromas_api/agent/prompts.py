@@ -410,3 +410,46 @@ STAGE_PROMPTS: Final[dict[StageName, str]] = {
     "diagnosis": DIAGNOSIS_PROMPT,
     "critic": CRITIC_PROMPT,
 }
+
+CHEST_PROMPT_VERSION: Final = "chestmas-four-stage-v1"
+CHEST_STAGE_PROMPTS: Final[dict[StageName, str]] = {
+    stage: prompt.replace("GastroMAS", "ChestMAS")
+    .replace("消化科/消化外科", "胸部影像/呼吸科/胸外科")
+    .replace("无发热、无呕吐、无腹痛", "无发热、无咳嗽、无呼吸困难")
+    .replace("ExamFinding|PhysicalFinding", "ExamFinding|RadiographicFinding|PhysicalFinding")
+    .replace("消化道出血状态、炎症活动状态、感染性过程、局部脓肿/局部感染状态、急腹症风险", "气腔充填状态、气道阻塞状态、间质性过程、感染炎症状态、胸膜病变过程")
+    .replace("无关消化疾病", "无关胸部疾病")
+    + "\n保留候选图谱的 canonical English name 与节点引用，解释可用中文。阴性、疑似和缺失发现不能当作已观察到的阳性事实。影像描述属于 RadiographicFinding；影像征象不等于确诊。SCHEMA 表示规则关系，不得说成病例或原文直接证据。"
+    for stage, prompt in STAGE_PROMPTS.items()
+}
+
+
+def stage_prompts_for(domain: str) -> tuple[str, dict[StageName, str]]:
+    if domain == "chest":
+        return CHEST_PROMPT_VERSION, CHEST_STAGE_PROMPTS
+    return PROMPT_VERSION, STAGE_PROMPTS
+
+
+GENERAL_CRITICAL_PROMPT: Final = SECURITY_PREAMBLE + "\n\n" + """你是临床信息完整性 Critical Agent。根据主诉和现病史判断当前资料是否足以支持初步分诊与医生复核。
+适用于不同年龄和专科。保留阴性、不确定、未提供的信息，不得编造症状或将推测写成事实。
+只询问患者能回答且对当前主诉有价值的问题，如起病、持续时间、严重度、伴随症状、相关病史；最多三项。
+不负责诊断、治疗、检查建议或急诊危险信号检测，独立规则模块负责后者。
+只输出以下 JSON 结构，不得输出审计字段、原始响应或模型内部推理：
+{"sufficient": false, "missing_dimensions": [{"dimension": "duration", "reason": "持续时间未提供"}], "follow_up_prompts": [{"id": "clarify_duration", "dimension": "duration", "prompt_text": "不适持续多久了？", "expects": "free_text", "options": []}], "confidence": 0.5}
+dimension 只能是 location|quality|duration|severity|onset|aggravating|associated|context|other。
+sufficient 为 true 时两个数组必须为空；为 false 时两个数组均非空，且 dimension 集合相同。
+id 使用稳定的小写英文及下划线。缺失内容已经明确提供时不得再次询问。"""
+
+CHEST_CRITICAL_PROMPT: Final = GENERAL_CRITICAL_PROMPT.replace(
+    "你是临床信息完整性 Critical Agent。", "你是 ChestMAS 的胸部影像与呼吸科 Critical Agent。"
+) + "\n结合实际主诉关注咳嗽、呼吸困难、胸痛、咯血和影像检查背景。没有影像不意味着必须等待影像才能初步分诊；不要把成人统一视作儿童。"
+
+
+def critical_prompt_for(profile: str) -> str:
+    if profile == "chest":
+        return CHEST_CRITICAL_PROMPT
+    if profile == "general":
+        return GENERAL_CRITICAL_PROMPT
+    if profile == "pediatric_gastro":
+        return CRITICAL_PROMPT
+    raise ValueError("unsupported Critical Agent profile")

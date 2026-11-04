@@ -9,6 +9,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from .agent.kg_only import KG_ONLY_PROVIDER
 from .agent.runtime import AnalysisResult
 from .contracts import (
     AnalysisErrorCode,
@@ -358,10 +359,11 @@ def _can_publish_patient_advice(
     analysis: AnalysisResult | None,
     urgency: Urgency,
 ) -> bool:
-    """Release bounded provisional summaries; Critic state controls presentation."""
+    """Release model summaries; offline graph candidates remain doctor-only."""
 
     return (
         analysis is not None
+        and analysis.provenance.provider != KG_ONLY_PROVIDER
         and case.analysis_status == "succeeded"
         and urgency != "emergency"
     )

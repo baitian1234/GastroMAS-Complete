@@ -1,0 +1,469 @@
+{
+  "status": "passed",
+  "tool": {
+    "name": "Apifox CLI",
+    "version": "2.2.12",
+    "execution": "real local HTTP requests",
+    "desktop_gui_verified": false,
+    "desktop_gui_blocker": "Sky Computer Use native pipe startup failed"
+  },
+  "target": {
+    "base_url": "http://127.0.0.1:8001",
+    "inference_mode": "kg_only",
+    "data": "synthetic fixtures only"
+  },
+  "attempts": [
+    {
+      "ran_at_utc": "20261104T083956Z",
+      "exit_code": 1,
+      "steps": {
+        "total": 20,
+        "passed": 19,
+        "failed": 1
+      },
+      "requests": {
+        "total": 20,
+        "pending": 0,
+        "failed": 1
+      },
+      "assertions": {
+        "total": 39,
+        "pending": 0,
+        "failed": 2
+      },
+      "collection_sha256": "71063d69c775493a39943abf2fd73dd7b93c7918111a9693d7126e7e54693a58",
+      "failed_step": "19 M1 image provider not configured",
+      "expected_http_status": 503,
+      "actual_http_status": 422,
+      "expected_error_code": "IMAGE_MODEL_NOT_CONFIGURED",
+      "actual_error_code": "VALIDATION_ERROR",
+      "cause": "Input fixture omitted required mime_type and did not contain a complete valid PNG; parent is correcting the fixture."
+    },
+    {
+      "ran_at_utc": "20261104T085710Z",
+      "exit_code": 0,
+      "steps": {
+        "total": 20,
+        "passed": 20,
+        "failed": 0
+      },
+      "requests": {
+        "total": 20,
+        "pending": 0,
+        "failed": 0
+      },
+      "assertions": {
+        "total": 39,
+        "pending": 0,
+        "failed": 0
+      },
+      "collection_sha256": "b4b008e156fb3309e6b56bd6b80b68a05f09e6780edcd8f8202188477d74a2f4",
+      "postman_source_sha256": "f320222a098e0dbd44eaf4fe5aa061b2db1b79e2dea60ce898ce1f7d59cfc7b5",
+      "correction": "Parent regenerated the image fixture with required mime_type and a complete valid 1x1 PNG, then restarted the final API before this full rerun."
+    }
+  ],
+  "openapi_checks": [
+    {
+      "group": "case-data",
+      "url": "http://127.0.0.1:8001/openapi/case-data.json",
+      "http_status": 200,
+      "openapi_version": "3.1.0",
+      "operation_count": 2,
+      "operations": [
+        {
+          "method": "POST",
+          "path": "/api/v1/case-data/extract-text",
+          "operation_id": "extract_text"
+        },
+        {
+          "method": "POST",
+          "path": "/api/v1/case-data/infer-images",
+          "operation_id": "infer_images"
+        }
+      ],
+      "download_file": "app/backend/var/apifox/openapi-downloaded/case-data.openapi.json",
+      "desktop_import_file": "docs/nexent/openapi/case-data.openapi.json",
+      "desktop_import_file_exists": true,
+      "canonical_match": true,
+      "live_sha256": "3748acda906fdad0162f8472036f473fd158696ffe2c5fd117d58bca5b430bf1",
+      "servers": [
+        {
+          "url": "http://127.0.0.1:8001"
+        }
+      ]
+    },
+    {
+      "group": "graph-engine",
+      "url": "http://127.0.0.1:8001/openapi/graph-engine.json",
+      "http_status": 200,
+      "openapi_version": "3.1.0",
+      "operation_count": 2,
+      "operations": [
+        {
+          "method": "POST",
+          "path": "/api/v1/graph-engine/map-evidence-nodes",
+          "operation_id": "map_evidence_nodes"
+        },
+        {
+          "method": "POST",
+          "path": "/api/v1/graph-engine/expand-reasoning-paths",
+          "operation_id": "expand_reasoning_paths"
+        }
+      ],
+      "download_file": "app/backend/var/apifox/openapi-downloaded/graph-engine.openapi.json",
+      "desktop_import_file": "docs/nexent/openapi/graph-engine.openapi.json",
+      "desktop_import_file_exists": true,
+      "canonical_match": true,
+      "live_sha256": "5b4373f3d9cab36d1b09608c931972b05937eb1df19c5a4199fd8187a13b6e67",
+      "servers": [
+        {
+          "url": "http://127.0.0.1:8001"
+        }
+      ]
+    },
+    {
+      "group": "critic-verification",
+      "url": "http://127.0.0.1:8001/openapi/critic-verification.json",
+      "http_status": 200,
+      "openapi_version": "3.1.0",
+      "operation_count": 5,
+      "operations": [
+        {
+          "method": "POST",
+          "path": "/api/v1/critic-verification/get-case-run",
+          "operation_id": "get_case_run"
+        },
+        {
+          "method": "POST",
+          "path": "/api/v1/critic-verification/critic-review",
+          "operation_id": "critic_review"
+        },
+        {
+          "method": "POST",
+          "path": "/api/v1/critic-verification/verify-support",
+          "operation_id": "verify_support"
+        },
+        {
+          "method": "POST",
+          "path": "/api/v1/critic-verification/need-more-info",
+          "operation_id": "need_more_info"
+        },
+        {
+          "method": "POST",
+          "path": "/api/v1/critic-verification/get-missing-info",
+          "operation_id": "get_missing_info"
+        }
+      ],
+      "download_file": "app/backend/var/apifox/openapi-downloaded/critic-verification.openapi.json",
+      "desktop_import_file": "docs/nexent/openapi/critic-verification.openapi.json",
+      "desktop_import_file_exists": true,
+      "canonical_match": true,
+      "live_sha256": "751986a8ab1bdd8010d0553fa8b0288867664f4b321522ed72e3fcf1dfe12dbb",
+      "servers": [
+        {
+          "url": "http://127.0.0.1:8001"
+        }
+      ]
+    },
+    {
+      "group": "cross-layer-reasoning",
+      "url": "http://127.0.0.1:8001/openapi/cross-layer-reasoning.json",
+      "http_status": 200,
+      "openapi_version": "3.1.0",
+      "operation_count": 1,
+      "operations": [
+        {
+          "method": "POST",
+          "path": "/api/v1/cross-layer-reasoning/infer-cross-layer",
+          "operation_id": "infer_cross_layer"
+        }
+      ],
+      "download_file": "app/backend/var/apifox/openapi-downloaded/cross-layer-reasoning.openapi.json",
+      "desktop_import_file": "docs/nexent/openapi/cross-layer-reasoning.openapi.json",
+      "desktop_import_file_exists": true,
+      "canonical_match": true,
+      "live_sha256": "95cf9b06178a4381208f30b6db4b152e64dc27761af6fdb27e9a30c37b413bcb",
+      "servers": [
+        {
+          "url": "http://127.0.0.1:8001"
+        }
+      ]
+    }
+  ],
+  "evidence_boundary": {
+    "api_contract_tests": "All 20 synthetic integration steps and all 39 assertions passed against the final restarted localhost service using the official Apifox CLI.",
+    "clinical_correctness": "Not validated by this integration test.",
+    "image_inference": "Only explicit provider-unconfigured behavior is in scope; no image model is configured.",
+    "raw_reports": "Stored only under ignored app/backend/var/apifox with restricted permissions.",
+    "credentials": "Environment files are ignored and mode 0600; no credential value included in this summary.",
+    "desktop_gui": "Desktop app installed; GUI import and GUI requests were not verified because the native computer-control pipe could not start. The actual request execution here used Apifox CLI."
+  },
+  "checked_at_utc": "2026-11-04T08:58:53.369051+00:00",
+  "final_result": {
+    "http_requests": 20,
+    "steps_passed": 20,
+    "assertions": 39,
+    "failed_assertions": 0,
+    "exit_code": 0,
+    "api_operations_covered": 10,
+    "step_results": [
+      {
+        "name": "01 readiness / ChestMAS snapshot",
+        "method": "GET",
+        "path": "/health/ready",
+        "actual_http_status": 200,
+        "expected_http_status": 200,
+        "assertions": [
+          "HTTP 200",
+          "ChestMAS real artifact counts"
+        ],
+        "passed": true
+      },
+      {
+        "name": "02 M1 extract_text",
+        "method": "POST",
+        "path": "/api/v1/case-data/extract-text",
+        "actual_http_status": 200,
+        "expected_http_status": 200,
+        "assertions": [
+          "HTTP 200",
+          "source spans retained"
+        ],
+        "passed": true
+      },
+      {
+        "name": "03 M2 map_evidence_nodes",
+        "method": "POST",
+        "path": "/api/v1/graph-engine/map-evidence-nodes",
+        "actual_http_status": 200,
+        "expected_http_status": 200,
+        "assertions": [
+          "HTTP 200",
+          "negative effusion preserved"
+        ],
+        "passed": true
+      },
+      {
+        "name": "04 M4 rejects out of order",
+        "method": "POST",
+        "path": "/api/v1/cross-layer-reasoning/infer-cross-layer",
+        "actual_http_status": 409,
+        "expected_http_status": 409,
+        "assertions": [
+          "HTTP 409",
+          "stage order error"
+        ],
+        "passed": true
+      },
+      {
+        "name": "05 M2 query E-M",
+        "method": "POST",
+        "path": "/api/v1/graph-engine/expand-reasoning-paths",
+        "actual_http_status": 200,
+        "expected_http_status": 200,
+        "assertions": [
+          "HTTP 200",
+          "context only"
+        ],
+        "passed": true
+      },
+      {
+        "name": "06 M4 E-M",
+        "method": "POST",
+        "path": "/api/v1/cross-layer-reasoning/infer-cross-layer",
+        "actual_http_status": 200,
+        "expected_http_status": 200,
+        "assertions": [
+          "HTTP 200",
+          "mechanism hypotheses saved"
+        ],
+        "passed": true
+      },
+      {
+        "name": "07 safe retry",
+        "method": "POST",
+        "path": "/api/v1/cross-layer-reasoning/infer-cross-layer",
+        "actual_http_status": 200,
+        "expected_http_status": 200,
+        "assertions": [
+          "HTTP 200",
+          "same revision on retry"
+        ],
+        "passed": true
+      },
+      {
+        "name": "08 stale update rejected",
+        "method": "POST",
+        "path": "/api/v1/cross-layer-reasoning/infer-cross-layer",
+        "actual_http_status": 409,
+        "expected_http_status": 409,
+        "assertions": [
+          "HTTP 409",
+          "revision conflict"
+        ],
+        "passed": true
+      },
+      {
+        "name": "09 M2 query M-D",
+        "method": "POST",
+        "path": "/api/v1/graph-engine/expand-reasoning-paths",
+        "actual_http_status": 200,
+        "expected_http_status": 200,
+        "assertions": [
+          "HTTP 200",
+          "full paths present"
+        ],
+        "passed": true
+      },
+      {
+        "name": "10 M4 M-D",
+        "method": "POST",
+        "path": "/api/v1/cross-layer-reasoning/infer-cross-layer",
+        "actual_http_status": 200,
+        "expected_http_status": 200,
+        "assertions": [
+          "HTTP 200",
+          "decision candidates saved"
+        ],
+        "passed": true
+      },
+      {
+        "name": "11 M3 critic_review",
+        "method": "POST",
+        "path": "/api/v1/critic-verification/critic-review",
+        "actual_http_status": 200,
+        "expected_http_status": 200,
+        "assertions": [
+          "HTTP 200",
+          "offline inference requires review"
+        ],
+        "passed": true
+      },
+      {
+        "name": "12 M3 verify_support",
+        "method": "POST",
+        "path": "/api/v1/critic-verification/verify-support",
+        "actual_http_status": 200,
+        "expected_http_status": 200,
+        "assertions": [
+          "HTTP 200",
+          "source and structure verified"
+        ],
+        "passed": true
+      },
+      {
+        "name": "13 M3 get_case_run",
+        "method": "POST",
+        "path": "/api/v1/critic-verification/get-case-run",
+        "actual_http_status": 200,
+        "expected_http_status": 200,
+        "assertions": [
+          "HTTP 200",
+          "complete run persisted"
+        ],
+        "passed": true
+      },
+      {
+        "name": "14 M3 need-more-info",
+        "method": "POST",
+        "path": "/api/v1/critic-verification/need-more-info",
+        "actual_http_status": 200,
+        "expected_http_status": 200,
+        "assertions": [
+          "HTTP 200",
+          "typed review result"
+        ],
+        "passed": true
+      },
+      {
+        "name": "15 M3 get-missing-info",
+        "method": "POST",
+        "path": "/api/v1/critic-verification/get-missing-info",
+        "actual_http_status": 200,
+        "expected_http_status": 200,
+        "assertions": [
+          "HTTP 200",
+          "typed review result"
+        ],
+        "passed": true
+      },
+      {
+        "name": "16 follow-up creates a fresh round",
+        "method": "POST",
+        "path": "/api/v1/graph-engine/map-evidence-nodes",
+        "actual_http_status": 200,
+        "expected_http_status": 200,
+        "assertions": [
+          "HTTP 200",
+          "new round invalidates old inference"
+        ],
+        "passed": true
+      },
+      {
+        "name": "17 wrong KG version",
+        "method": "POST",
+        "path": "/api/v1/critic-verification/get-case-run",
+        "actual_http_status": 409,
+        "expected_http_status": 409,
+        "assertions": [
+          "HTTP 409",
+          "version mismatch"
+        ],
+        "passed": true
+      },
+      {
+        "name": "18 unauthorized",
+        "method": "POST",
+        "path": "/api/v1/critic-verification/get-case-run",
+        "actual_http_status": 401,
+        "expected_http_status": 401,
+        "assertions": [
+          "HTTP 401"
+        ],
+        "passed": true
+      },
+      {
+        "name": "19 M1 image provider not configured",
+        "method": "POST",
+        "path": "/api/v1/case-data/infer-images",
+        "actual_http_status": 503,
+        "expected_http_status": 503,
+        "assertions": [
+          "HTTP 503",
+          "explicit model absence"
+        ],
+        "passed": true
+      },
+      {
+        "name": "20 cropped negation rejected",
+        "method": "POST",
+        "path": "/api/v1/graph-engine/map-evidence-nodes",
+        "actual_http_status": 422,
+        "expected_http_status": 422,
+        "assertions": [
+          "HTTP 422",
+          "original context binds polarity"
+        ],
+        "passed": true
+      }
+    ]
+  },
+  "reports": {
+    "json": "app/backend/var/apifox/chestmas-integration-20261104T085710Z.json",
+    "html": "app/backend/var/apifox/chestmas-integration-20261104T085710Z.html",
+    "log": "app/backend/var/apifox/chestmas-integration-20261104T085710Z.log",
+    "report_upload_enabled": false
+  },
+  "secret_scan": {
+    "actual_runtime_api_key_absent": true,
+    "scanned_artifacts": [
+      "docs/nexent/examples/chestmas.apifox-cli.json",
+      "docs/nexent/examples/chestmas.postman_collection.json",
+      "app/backend/var/apifox/chestmas-integration-20261104T085710Z.json",
+      "app/backend/var/apifox/chestmas-integration-20261104T085710Z.html",
+      "app/backend/var/apifox/chestmas-integration-20261104T085710Z.log"
+    ],
+    "environment_files_mode": "0600",
+    "private_report_directory_mode": "0700"
+  }
+}

@@ -15,7 +15,7 @@ from .agent.critical_stub import (
     StubCriticalAgent,
 )
 from .agent.diagnosis import AgentRuntimeDiagnosisAdapter, DiagnosisAgent
-from .agent.graph import GraphSnapshot, GraphSnapshotError
+from .agent.graph import GraphManifest, GraphSnapshot, GraphSnapshotError
 from .agent.kg_only import KgOnlyRuntime
 from .agent.provider import JsonLlmClient, ProviderError
 from .agent.retrieval import KnowledgeIndex, RetrievalError
@@ -122,11 +122,21 @@ def build_critical_agent(
     mode = settings.critical_agent_mode
     if mode == "disabled":
         return None
+    profile = settings.critical_agent_profile
+    if profile == "auto":
+        try:
+            domain = GraphManifest.load(settings.kg_dir).domain
+        except GraphSnapshotError:
+            # A missing graph will fail runtime readiness independently. Do not
+            # assign a pediatric specialty merely because its manifest is absent.
+            domain = "chest" if settings.kg_dir == Settings.model_fields["kg_dir"].default else "general"
+        profile = "pediatric_gastro" if domain == "gastro" else domain
     if mode == "stub":
-        return StubCriticalAgent()
+        return StubCriticalAgent(profile=profile)
     if mode == "rules":
         return RulesCriticalAgent(
-            min_complaint_chars=settings.critical_agent_min_complaint_chars
+            min_complaint_chars=settings.critical_agent_min_complaint_chars,
+            profile=profile,
         )
     if mode == "llm":
         owns_provider = provider is None
@@ -140,6 +150,7 @@ def build_critical_agent(
                 selected_provider,  # type: ignore[arg-type]
                 timeout_seconds=settings.critical_agent_timeout_seconds,
                 close_provider=owns_provider,
+                profile=profile,
             )
         except (TypeError, ValueError):
             if owns_provider:

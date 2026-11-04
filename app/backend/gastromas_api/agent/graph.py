@@ -10,6 +10,7 @@ import math
 import re
 from collections import Counter, defaultdict
 from dataclasses import dataclass
+from functools import lru_cache
 from pathlib import Path
 from typing import Any, Iterable
 
@@ -25,10 +26,6 @@ SNAPSHOT_FILES = frozenset(
 )
 MANIFEST_VERSION = 1
 _SHA256_PATTERN = re.compile(r"[0-9a-f]{64}")
-_NEGATED_MENTION_PATTERN = re.compile(
-    r"(?:无明显|未见|否认|不伴|没有|无|未)"
-    r"(?:继续有|继续|再有|再|仍然|仍有|仍|出现|存在)?$"
-)
 
 
 class GraphSnapshotError(RuntimeError):
@@ -50,6 +47,7 @@ class GraphManifest:
     document_count: int
     file_hashes: dict[str, str]
     manifest_version: int = MANIFEST_VERSION
+    domain: str = "gastro"
 
     @classmethod
     def load(cls, path: Path) -> "GraphManifest":
@@ -76,6 +74,9 @@ class GraphManifest:
         version = payload.get("version")
         counts = payload.get("counts")
         file_hashes = payload.get("sha256")
+        domain = payload.get("domain", "gastro")
+        if domain not in {"gastro", "chest", "general"}:
+            raise GraphSnapshotError("KG_MANIFEST_INVALID", "unsupported graph domain")
         if manifest_version != MANIFEST_VERSION:
             raise GraphSnapshotError(
                 "KG_MANIFEST_INVALID",
@@ -119,6 +120,7 @@ class GraphManifest:
             edge_count=counts["edges"],
             document_count=counts["documents"],
             file_hashes=dict(file_hashes),
+            domain=domain,
         )
 
 
@@ -132,6 +134,7 @@ class GraphSnapshot:
     outgoing: dict[str, tuple[dict[str, Any], ...]]
     document_count: int
     version: str
+    domain: str = "gastro"
 
     @classmethod
     def load(cls, directory: Path) -> "GraphSnapshot":
@@ -144,6 +147,10 @@ class GraphSnapshot:
         edge_rows = _read_jsonl(directory / "edges.jsonl")
         edges = _load_edges(edge_rows, nodes)
         alias_index = _load_alias_index(directory / "node_index.json", nodes)
+        if manifest.domain == "chest":
+            from .chestmas import augment_aliases
+
+            alias_index = augment_aliases(nodes, alias_index)
         document_count = _count_documents(directory / "gastro_docs.csv")
         summary_counts = _load_summary_counts(directory / "graph_summary.json")
 
@@ -182,6 +189,7 @@ class GraphSnapshot:
             outgoing=outgoing,
             document_count=document_count,
             version=manifest.version,
+            domain=manifest.domain,
         )
 
     def score_paths(self, case_text: str) -> dict[str, Any]:
@@ -411,73 +419,104 @@ def _load_summary_counts(path: Path) -> dict[str, int]:
     return counts
 
 
-def _normalize_text(text: str) -> str:
-    return re.sub(r"\s+", "", text or "").lower()
+@lru_cache(maxsize=4096)
+def _alias_pattern(alias: str) -> re.Pattern[str]:
+    # Keep original-text offsets. ASCII terms require word boundaries; Chinese
+    # terms can appear next to Chinese prose and tolerate OCR whitespace.
+    matches = list(re.finditer(r"[A-Za-z0-9_]+|[^\s]", alias.strip()))
+    tokens = [match.group() for match in matches]
+    parts: list[str] = []
+    for index, token in enumerate(tokens):
+        if index:
+            previous = matches[index - 1]
+            separated_words = (
+                previous.end() < matches[index].start()
+                and tokens[index - 1][-1].isascii() and tokens[index - 1][-1].isalnum()
+                and token[0].isascii() and token[0].isalnum()
+            )
+            parts.append(r"\s+" if separated_words else r"\s*")
+        parts.append(re.escape(token))
+    body = "".join(parts)
+    if tokens and tokens[0][0].isascii() and tokens[0][0].isalnum():
+        body = r"(?<![A-Za-z0-9_])" + body
+    if tokens and tokens[-1][-1].isascii() and tokens[-1][-1].isalnum():
+        body += r"(?![A-Za-z0-9_])"
+    return re.compile(body, re.IGNORECASE)
 
 
-def _occurrence_starts(text: str, term: str) -> tuple[int, ...]:
-    starts: list[int] = []
-    search_from = 0
-    while (start := text.find(term, search_from)) >= 0:
-        starts.append(start)
-        search_from = start + 1
-    return tuple(starts)
+def alias_spans(text: str, alias: str) -> tuple[tuple[int, int], ...]:
+    """Return literal bilingual alias matches as offsets into the original text."""
+    if not alias.strip():
+        return ()
+    return tuple(match.span() for match in _alias_pattern(alias).finditer(text))
 
 
-def _is_negated_mention(text: str, start: int, term: str) -> bool:
-    prefix = text[max(0, start - 8) : start]
-    suffix = text[start + len(term) : start + len(term) + 4]
-    if _NEGATED_MENTION_PATTERN.search(prefix):
-        return True
-    if prefix.endswith("无恶心") and term in {"呕吐", "吐"}:
-        return True
-    if prefix.endswith("无呕血") and term in {"呕血", "吐血"}:
-        return True
-    if prefix.endswith("无黑便") and term in {"黑便", "柏油样便"}:
-        return True
-    return suffix.startswith("阴性")
+_CLAUSE_BREAK = re.compile(r"[。.!?！？；;\n]|\b(?:but|however|yet)\b|但是|但|随后|后出现", re.I)
+_UNCERTAIN_PREFIX = re.compile(r"\b(?:possible|possibly|suspected|suspect|may|might|cannot\s+(?:exclude|rule\s+out)|rule\s+out)\b|可能|疑似|可疑|不排除|不能排除|待排|是否|有无", re.I)
+_UNCERTAIN_SUFFIX = re.compile(r"^\s*(?:[?？]|待排|可疑|可能|疑似|(?:尚)?不能排除|不排除|(?:cannot|can\s+not)\s+(?:be\s+)?(?:excluded|ruled\s+out))", re.I)
+_NEGATIVE_PREFIX = re.compile(r"\b(?:no|not|denies|denied|without|absence\s+of|negative\s+for|free\s+of)\b|无明显|未见|否认|不伴|没有|无|未", re.I)
+_NEGATIVE_SUFFIX = re.compile(r"^\s*(?:(?:is|was|were|are)\s+)?(?:absent\b|negative\b|not\s+(?:seen|present|identified|detected)\b|阴性|未见|不存在|已排除)", re.I)
+
+
+def mention_polarity(text: str, start: int, end: int) -> str:
+    """Conservatively classify common local cues; uncertainty is never positive.
+
+    This deterministic mapper does not resolve clinical temporal contradictions.
+    Each occurrence is considered separately so a later explicit positive
+    mention survives an earlier negative one.
+    """
+    prefix = _CLAUSE_BREAK.split(text[:start])[-1][-100:]
+    # Here the negation modifies the trigger, not the subsequently reported symptom.
+    prefix = re.sub(r"无(?:明显|特殊|明确)?诱因|without\s+(?:an?\s+)?(?:obvious|apparent|known)\s+(?:trigger|cause)", "", prefix, flags=re.I)
+    tail=re.split(r"[，,]",prefix)[-1]
+    # Commas can join a negated list. Reset only at an explicit new affirmative clause.
+    if tail!=prefix and not (_NEGATIVE_PREFIX.search(tail) or _UNCERTAIN_PREFIX.search(tail)):
+        if re.search(r"有|可见|见|显示|提示|存在|出现|伴|发现|\b(?:has|shows|reports|with|demonstrates)\b",tail,re.I):
+            prefix=tail
+    suffix = text[end:end + 35]
+    if _UNCERTAIN_PREFIX.search(prefix) or _UNCERTAIN_SUFFIX.search(suffix):
+        return "uncertain"
+    if _NEGATIVE_PREFIX.search(prefix) or _NEGATIVE_SUFFIX.search(suffix):
+        return "negative"
+    return "positive"
 
 
 def _detect_case_nodes(case_text: str, graph: GraphSnapshot) -> list[dict[str, Any]]:
-    text = _normalize_text(case_text)
+    text = case_text
     hits: dict[str, dict[str, Any]] = {}
     occurrences = {
-        term: _occurrence_starts(text, normalized_term)
+        term: alias_spans(text, term)
         for term in graph.alias_index
-        if len(normalized_term := _normalize_text(term)) >= 2
+        if len(term.strip()) >= 2
     }
 
     negative_spans: list[tuple[int, int]] = []
     for term, node_ids in graph.alias_index.items():
-        normalized_term = _normalize_text(term)
-        starts = occurrences.get(term, ())
-        if not starts:
+        spans = occurrences.get(term, ())
+        if not spans:
             continue
         if any(graph.nodes[node_id]["type"] == "NegativeSymptom" for node_id in node_ids):
-            negative_spans.extend(
-                (start, start + len(normalized_term)) for start in starts
-            )
+            negative_spans.extend(spans)
 
     aliases = sorted(
         graph.alias_index.items(),
-        key=lambda item: len(_normalize_text(item[0])),
+        key=lambda item: len(item[0]),
         reverse=True,
     )
     for term, node_ids in aliases:
-        normalized_term = _normalize_text(term)
-        starts = occurrences.get(term, ())
-        if not starts:
+        spans = occurrences.get(term, ())
+        if not spans:
             continue
         is_negative = any(
             graph.nodes[node_id]["type"] == "NegativeSymptom" for node_id in node_ids
         )
         if not is_negative and not any(
-            not _is_negated_mention(text, start, normalized_term)
+            mention_polarity(text, start, end) == "positive"
             and not any(
-                span_start <= start and start + len(normalized_term) <= span_end
+                span_start <= start and end <= span_end
                 for span_start, span_end in negative_spans
             )
-            for start in starts
+            for start, end in spans
         ):
             continue
         for node_id in node_ids:

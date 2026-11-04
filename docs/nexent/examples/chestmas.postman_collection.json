@@ -1,0 +1,776 @@
+{
+  "info": {
+    "name": "ChestMAS local inference workflow (synthetic)",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "01 readiness / ChestMAS snapshot",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-API-Key",
+            "value": "{{apiKey}}"
+          }
+        ],
+        "url": "{{baseUrl}}/health/ready"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+              "const b = pm.response.json();",
+              "pm.test(\"ChestMAS real artifact counts\",()=>{pm.expect(b.nodes).to.eql(195);pm.expect(b.edges).to.eql(388);pm.expect(b.documents).to.eql(2667);});",
+              "pm.environment.set(\"kgVersion\",b.kg_version);pm.environment.set(\"caseId\",\"synthetic-\"+Date.now());"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "02 M1 extract_text",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-API-Key",
+            "value": "{{apiKey}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/case-data/extract-text",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"source_id\": \"synthetic-text\", \"text\": \"咳嗽、呼吸困难，影像报告提示肺实变，无胸腔积液。\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+              "const b = pm.response.json();",
+              "pm.test(\"source spans retained\",()=>pm.expect(b.segments.length).to.be.above(0));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "03 M2 map_evidence_nodes",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-API-Key",
+            "value": "{{apiKey}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/graph-engine/map-evidence-nodes",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"request_id\": \"map-{{caseId}}\", \"case_id\": \"{{caseId}}\", \"kg_version\": \"{{kgVersion}}\", \"case_text\": \"咳嗽、呼吸困难，影像报告提示肺实变，无胸腔积液。\", \"evidence\": [{\"evidence_id\": \"obs-cough\", \"name\": \"cough\", \"source_span\": \"咳嗽\", \"source_id\": \"synthetic-text\", \"polarity\": \"positive\"}, {\"evidence_id\": \"obs-dyspnea\", \"name\": \"dyspnea\", \"source_span\": \"呼吸困难\", \"source_id\": \"synthetic-text\", \"polarity\": \"positive\"}, {\"evidence_id\": \"obs-consolidation\", \"name\": \"consolidation\", \"source_span\": \"肺实变\", \"source_id\": \"synthetic-text\", \"polarity\": \"positive\"}, {\"evidence_id\": \"obs-effusion\", \"name\": \"pleural effusion\", \"source_span\": \"无胸腔积液\", \"source_id\": \"synthetic-text\", \"polarity\": \"negative\"}]}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+              "const b = pm.response.json();",
+              "pm.environment.set(\"runId\",b.run_id);",
+              "pm.test(\"negative effusion preserved\",()=>pm.expect(b.mapped_evidence.some(x=>x.evidence_id===\"obs-effusion\"&&x.polarity===\"negative\")).to.eql(true));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "04 M4 rejects out of order",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-API-Key",
+            "value": "{{apiKey}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/cross-layer-reasoning/infer-cross-layer",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"run_id\": \"{{runId}}\", \"kg_version\": \"{{kgVersion}}\", \"request_id\": \"out-of-order-{{caseId}}\", \"expected_revision\": 1, \"source_layer\": \"Mechanism\", \"target_layer\": \"Decision\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 409\", function () { pm.response.to.have.status(409); });",
+              "const b = pm.response.json();",
+              "pm.test(\"stage order error\",()=>pm.expect(b.code).to.eql(\"STAGE_ORDER_INVALID\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "05 M2 query E-M",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-API-Key",
+            "value": "{{apiKey}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/graph-engine/expand-reasoning-paths",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"run_id\": \"{{runId}}\", \"kg_version\": \"{{kgVersion}}\", \"source_layer\": \"Evidence\", \"target_layer\": \"Mechanism\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+              "const b = pm.response.json();",
+              "pm.test(\"context only\",()=>{pm.expect(b.revision).to.eql(1);pm.expect(b.paths.length).to.be.above(0);});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "06 M4 E-M",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-API-Key",
+            "value": "{{apiKey}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/cross-layer-reasoning/infer-cross-layer",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"run_id\": \"{{runId}}\", \"kg_version\": \"{{kgVersion}}\", \"request_id\": \"em-{{caseId}}\", \"expected_revision\": 1, \"source_layer\": \"Evidence\", \"target_layer\": \"Mechanism\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+              "const b = pm.response.json();",
+              "pm.test(\"mechanism hypotheses saved\",()=>{pm.expect(b.revision).to.eql(2);pm.expect(b.mechanism_stage.results.length).to.be.above(0);pm.expect(b.decision_stage).to.eql(null);});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "07 safe retry",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-API-Key",
+            "value": "{{apiKey}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/cross-layer-reasoning/infer-cross-layer",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"run_id\": \"{{runId}}\", \"kg_version\": \"{{kgVersion}}\", \"request_id\": \"em-{{caseId}}\", \"expected_revision\": 1, \"source_layer\": \"Evidence\", \"target_layer\": \"Mechanism\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+              "const b = pm.response.json();",
+              "pm.test(\"same revision on retry\",()=>pm.expect(b.revision).to.eql(2));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "08 stale update rejected",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-API-Key",
+            "value": "{{apiKey}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/cross-layer-reasoning/infer-cross-layer",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"run_id\": \"{{runId}}\", \"kg_version\": \"{{kgVersion}}\", \"request_id\": \"stale-{{caseId}}\", \"expected_revision\": 1, \"source_layer\": \"Evidence\", \"target_layer\": \"Mechanism\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 409\", function () { pm.response.to.have.status(409); });",
+              "const b = pm.response.json();",
+              "pm.test(\"revision conflict\",()=>pm.expect(b.code).to.eql(\"REVISION_CONFLICT\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "09 M2 query M-D",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-API-Key",
+            "value": "{{apiKey}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/graph-engine/expand-reasoning-paths",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"run_id\": \"{{runId}}\", \"kg_version\": \"{{kgVersion}}\", \"source_layer\": \"Mechanism\", \"target_layer\": \"Decision\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+              "const b = pm.response.json();",
+              "pm.test(\"full paths present\",()=>pm.expect(b.paths.every(p=>p.node_ids.length===3)).to.eql(true));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "10 M4 M-D",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-API-Key",
+            "value": "{{apiKey}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/cross-layer-reasoning/infer-cross-layer",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"run_id\": \"{{runId}}\", \"kg_version\": \"{{kgVersion}}\", \"request_id\": \"md-{{caseId}}\", \"expected_revision\": 2, \"source_layer\": \"Mechanism\", \"target_layer\": \"Decision\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+              "const b = pm.response.json();",
+              "pm.test(\"decision candidates saved\",()=>{pm.expect(b.revision).to.eql(3);pm.expect(b.decision_stage.results.length).to.be.above(0);});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "11 M3 critic_review",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-API-Key",
+            "value": "{{apiKey}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/critic-verification/critic-review",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"run_id\": \"{{runId}}\", \"kg_version\": \"{{kgVersion}}\", \"expected_revision\": 3, \"request_id\": \"review-{{caseId}}\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+              "const b = pm.response.json();",
+              "pm.test(\"offline inference requires review\",()=>{pm.expect(b.review.can_conclude).to.eql(false);pm.expect(b.review.needs_clinician_review).to.eql(true);});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "12 M3 verify_support",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-API-Key",
+            "value": "{{apiKey}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/critic-verification/verify-support",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"run_id\": \"{{runId}}\", \"kg_version\": \"{{kgVersion}}\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+              "const b = pm.response.json();",
+              "pm.test(\"source and structure verified\",()=>{pm.expect(b.structural_support_valid).to.eql(true);pm.expect(b.sources_resolved).to.eql(true);pm.expect(b.clinical_correctness_verified).to.eql(false);pm.expect(b.paths_checked).to.be.above(0);});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "13 M3 get_case_run",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-API-Key",
+            "value": "{{apiKey}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/critic-verification/get-case-run",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"run_id\": \"{{runId}}\", \"kg_version\": \"{{kgVersion}}\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+              "const b = pm.response.json();",
+              "pm.test(\"complete run persisted\",()=>{pm.expect(b.revision).to.eql(4);pm.expect(b.mechanism_stage).to.be.an(\"object\");pm.expect(b.decision_stage).to.be.an(\"object\");});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "14 M3 need-more-info",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-API-Key",
+            "value": "{{apiKey}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/critic-verification/need-more-info",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"run_id\": \"{{runId}}\", \"kg_version\": \"{{kgVersion}}\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+              "const b = pm.response.json();",
+              "pm.test(\"typed review result\",()=>pm.expect(b.items).to.be.an(\"array\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "15 M3 get-missing-info",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-API-Key",
+            "value": "{{apiKey}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/critic-verification/get-missing-info",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"run_id\": \"{{runId}}\", \"kg_version\": \"{{kgVersion}}\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+              "const b = pm.response.json();",
+              "pm.test(\"typed review result\",()=>pm.expect(b.items).to.be.an(\"array\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "16 follow-up creates a fresh round",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-API-Key",
+            "value": "{{apiKey}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/graph-engine/map-evidence-nodes",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"request_id\": \"followup-{{caseId}}\", \"case_id\": \"{{caseId}}\", \"kg_version\": \"{{kgVersion}}\", \"case_text\": \"咳嗽、呼吸困难，影像报告提示肺实变，无胸腔积液。\", \"evidence\": [{\"evidence_id\": \"obs-cough\", \"name\": \"cough\", \"source_span\": \"咳嗽\", \"source_id\": \"synthetic-text\", \"polarity\": \"positive\"}, {\"evidence_id\": \"obs-dyspnea\", \"name\": \"dyspnea\", \"source_span\": \"呼吸困难\", \"source_id\": \"synthetic-text\", \"polarity\": \"positive\"}, {\"evidence_id\": \"obs-consolidation\", \"name\": \"consolidation\", \"source_span\": \"肺实变\", \"source_id\": \"synthetic-text\", \"polarity\": \"positive\"}, {\"evidence_id\": \"obs-effusion\", \"name\": \"pleural effusion\", \"source_span\": \"无胸腔积液\", \"source_id\": \"synthetic-text\", \"polarity\": \"negative\"}], \"parent_run_id\": \"{{runId}}\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+              "const b = pm.response.json();",
+              "pm.test(\"new round invalidates old inference\",()=>{pm.expect(b.round_number).to.eql(2);pm.expect(b.mechanism_stage).to.eql(null);pm.expect(b.decision_stage).to.eql(null);});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "17 wrong KG version",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-API-Key",
+            "value": "{{apiKey}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/critic-verification/get-case-run",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"run_id\": \"{{runId}}\", \"kg_version\": \"old-unavailable\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 409\", function () { pm.response.to.have.status(409); });",
+              "const b = pm.response.json();",
+              "pm.test(\"version mismatch\",()=>pm.expect(b.code).to.eql(\"KG_VERSION_MISMATCH\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "18 unauthorized",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/critic-verification/get-case-run",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"run_id\": \"{{runId}}\", \"kg_version\": \"{{kgVersion}}\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 401\", function () { pm.response.to.have.status(401); });",
+              "const b = pm.response.json();"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "19 M1 image provider not configured",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-API-Key",
+            "value": "{{apiKey}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/case-data/infer-images",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"source_id\": \"synthetic-image\", \"mime_type\": \"image/png\", \"image_base64\": \"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 503\", function () { pm.response.to.have.status(503); });",
+              "const b = pm.response.json();",
+              "pm.test(\"explicit model absence\",()=>pm.expect(b.code).to.eql(\"IMAGE_MODEL_NOT_CONFIGURED\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "20 cropped negation rejected",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-API-Key",
+            "value": "{{apiKey}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/graph-engine/map-evidence-nodes",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"request_id\": \"cropped-{{caseId}}\", \"case_id\": \"cropped-{{caseId}}\", \"kg_version\": \"{{kgVersion}}\", \"case_text\": \"无发热。\", \"evidence\": [{\"evidence_id\": \"fever\", \"name\": \"fever\", \"polarity\": \"positive\", \"source_span\": \"发热\", \"source_id\": \"synthetic-text\"}]}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 422\", function () { pm.response.to.have.status(422); });",
+              "const b = pm.response.json();",
+              "pm.test(\"original context binds polarity\",()=>pm.expect(b.code).to.eql(\"EVIDENCE_POLARITY_CONFLICT\"));"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

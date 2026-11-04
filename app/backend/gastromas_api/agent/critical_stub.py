@@ -23,7 +23,7 @@ from .critical_contract import (
     MissingDimension,
     SufficiencyVerdict,
 )
-from .prompts import CRITICAL_PROMPT
+from .prompts import critical_prompt_for
 from .provider import (
     MODEL_REQUEST_REJECTED,
     MODEL_RESPONSE_INVALID,
@@ -34,7 +34,7 @@ from ..security import redact_clinical_text
 
 STUB_AGENT_VERSION = "gastromas-critical-stub-v0"
 RULES_AGENT_VERSION = "gastromas-critical-rules-v1"
-LLM_AGENT_VERSION = "gastromas-critical-llm-v2-pediatric"
+LLM_AGENT_VERSION = "gastromas-critical-llm-v3-profiled"
 DEFAULT_CRITICAL_TIMEOUT_SECONDS = 60.0
 RAW_MAX_FOLLOW_UP_PROMPTS = 12
 
@@ -113,6 +113,26 @@ _RULE_PROMPTS: dict[str, FollowUpPrompt] = {
 }
 
 
+def _profile_prompts(profile: str) -> dict[str, FollowUpPrompt]:
+    critical_prompt_for(profile)  # Validate the explicit selector.
+    if profile == "pediatric_gastro":
+        return _RULE_PROMPTS
+    replacements = {
+        "clarify_location": "请说明不适的具体位置，例如左胸、右胸、胸骨后，或描述实际不适区域。" if profile == "chest" else "请说明不适的具体位置或受影响的身体部位。",
+        "clarify_quality": "请描述不适的性质，例如胸闷、刺痛、闷痛，以及是否与呼吸或活动有关。" if profile == "chest" else "请描述不适的性质及其对日常活动的影响。",
+        "clarify_other": "请具体描述发生频率、对呼吸和活动的影响，以及伴随症状。" if profile == "chest" else "请具体描述发生频率、对日常活动的影响，以及伴随症状。",
+        "clarify_associated": "是否还伴有咳嗽、发热、咳痰、咯血、胸痛或呼吸困难？" if profile == "chest" else "除了当前不适，是否还有其他伴随症状？",
+    }
+    return {key: prompt.model_copy(update={"prompt_text": replacements.get(key, prompt.prompt_text)}) for key, prompt in _RULE_PROMPTS.items()}
+
+
+def _profile_locations(profile: str) -> tuple[str, ...]:
+    if profile == "pediatric_gastro":
+        return _SPECIFIC_LOCATION_HINTS
+    chest = ("左胸", "右胸", "胸骨后", "胸前", "胸部", "胸背", "肋间")
+    return chest if profile == "chest" else (*chest, *_SPECIFIC_LOCATION_HINTS, "头部", "背部", "四肢")
+
+
 class _CriticalLlmOutput(StrictAgentModel):
     """Model-produced fields only; framework-owned metadata is injected later."""
 
@@ -173,6 +193,10 @@ class StubCriticalAgent:
 
     agent_version = STUB_AGENT_VERSION
 
+    def __init__(self, *, profile: str = "pediatric_gastro") -> None:
+        self._profile = profile
+        self._prompts = _profile_prompts(profile)
+
     def close(self) -> None:
         return None
 
@@ -180,21 +204,22 @@ class StubCriticalAgent:
         text = _stub_text(case)
         missing: list[MissingDimension] = []
         prompts: list[FollowUpPrompt] = []
-        if not any(hint in text for hint in _LOCATION_HINTS):
+        locations = _LOCATION_HINTS if self._profile == "pediatric_gastro" else _profile_locations(self._profile)
+        if not any(hint in text for hint in locations):
             missing.append(
-                MissingDimension(dimension="location", reason="未提及腹痛部位")
+                MissingDimension(dimension="location", reason="未提及不适部位")
             )
-            prompts.append(_STUB_PROMPTS["clarify_location"])
+            prompts.append(self._prompts["clarify_location"])
         if not any(hint in text for hint in _DURATION_HINTS):
             missing.append(
                 MissingDimension(dimension="duration", reason="未提及持续时长")
             )
-            prompts.append(_STUB_PROMPTS["clarify_duration"])
+            prompts.append(self._prompts["clarify_duration"])
         if not any(hint in text for hint in _QUALITY_HINTS):
             missing.append(
                 MissingDimension(dimension="quality", reason="未提及疼痛性质")
             )
-            prompts.append(_STUB_PROMPTS["clarify_quality"])
+            prompts.append(self._prompts["clarify_quality"])
         sufficient = not missing
         return SufficiencyVerdict(
             case_id=case.case_id,
@@ -212,13 +237,15 @@ class RulesCriticalAgent:
 
     agent_version = RULES_AGENT_VERSION
 
-    def __init__(self, *, min_complaint_chars: int = 8) -> None:
+    def __init__(self, *, min_complaint_chars: int = 8, profile: str = "pediatric_gastro") -> None:
         if (
             type(min_complaint_chars) is not int
             or not 0 <= min_complaint_chars <= 500
         ):
             raise ValueError("min_complaint_chars must be an integer from 0 to 500")
         self._min_complaint_chars = min_complaint_chars
+        self._profile = profile
+        self._prompts = _profile_prompts(profile)
 
     def close(self) -> None:
         return None
@@ -232,14 +259,14 @@ class RulesCriticalAgent:
             if any(item.dimension == dimension for item in missing):
                 return
             missing.append(MissingDimension(dimension=dimension, reason=reason))  # type: ignore[arg-type]
-            prompts.append(_RULE_PROMPTS[prompt_id])
+            prompts.append(self._prompts[prompt_id])
 
         pain_related = any(hint in text for hint in _PAIN_HINTS)
         has_duration = bool(_DURATION_PATTERN.search(text)) or any(
             hint in text for hint in ("昨天", "昨晚", "今天", "今早", "刚刚", "近期", "持续")
         )
         if pain_related:
-            if not any(hint in text for hint in _SPECIFIC_LOCATION_HINTS):
+            if not any(hint in text for hint in _profile_locations(self._profile)):
                 add("location", "疼痛的具体部位尚不明确", "clarify_location")
             if not any(hint in text for hint in _QUALITY_HINTS):
                 add("quality", "疼痛性质尚不明确", "clarify_quality")
@@ -274,6 +301,7 @@ class LlmCriticalAgent:
         *,
         timeout_seconds: float = DEFAULT_CRITICAL_TIMEOUT_SECONDS,
         close_provider: bool = False,
+        profile: str = "pediatric_gastro",
     ) -> None:
         if not isinstance(timeout_seconds, (int, float)) or not 0 < float(
             timeout_seconds
@@ -282,6 +310,7 @@ class LlmCriticalAgent:
         if not callable(getattr(provider, "complete_typed", None)):
             raise ValueError("provider does not expose complete_typed")
         self._provider = provider
+        self._system_prompt = critical_prompt_for(profile)
         self._timeout_seconds = float(timeout_seconds)
         self._close_provider = close_provider
         self._closed = False
@@ -323,7 +352,7 @@ class LlmCriticalAgent:
         }
         try:
             raw = self._provider.complete_typed(
-                system_prompt=CRITICAL_PROMPT,
+                system_prompt=self._system_prompt,
                 payload=payload,
                 response_model=_CriticalLlmOutput,
                 timeout_seconds=self._timeout_seconds,

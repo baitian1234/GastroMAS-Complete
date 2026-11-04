@@ -182,6 +182,7 @@ class Settings(BaseModel):
     agent_mode: Literal["agents", "kg_only"] = "agents"
     external_llm_enabled: bool = False
     critical_agent_mode: Literal["stub", "rules", "llm", "disabled"] = "stub"
+    critical_agent_profile: Literal["auto", "chest", "general", "pediatric_gastro"] = "auto"
     critical_agent_min_complaint_chars: int = Field(
         default=8, strict=True, ge=0, le=500
     )
@@ -339,8 +340,8 @@ class Settings(BaseModel):
         default=300, strict=True, ge=10, le=86_400
     )
     database_path: Path = BACKEND_ROOT / "var/gastromas.sqlite3"
-    kg_dir: Path = BACKEND_ROOT / "data/kg"
-    index_dir: Path = BACKEND_ROOT / "var/knowledge-index"
+    kg_dir: Path = BACKEND_ROOT / "data/chestmas"
+    index_dir: Path = BACKEND_ROOT / "var/chestmas-index"
 
     @field_validator("database_path", "kg_dir", "index_dir", mode="before")
     @classmethod

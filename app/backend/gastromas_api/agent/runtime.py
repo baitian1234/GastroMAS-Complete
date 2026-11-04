@@ -8,7 +8,7 @@ from typing import Annotated, Literal, Protocol, TypeAlias, TypeVar
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
-from .prompts import PROMPT_VERSION, STAGE_PROMPTS, StageName
+from .prompts import StageName, stage_prompts_for
 
 
 AGENT_VERSION = "gastromas-agent-runtime-v1"
@@ -55,6 +55,7 @@ class EvidenceNode(StrictAgentModel):
         "RiskFactor",
         "LabFinding",
         "ExamFinding",
+        "RadiographicFinding",
         "PhysicalFinding",
         "PathologyFinding",
         "Course",
@@ -239,6 +240,7 @@ class AgentRuntime:
         self.graph = graph
         self.index = index
         self.provider = provider
+        self.prompt_version, self.stage_prompts = stage_prompts_for(getattr(graph, "domain", "gastro"))
 
     def run(
         self,
@@ -335,7 +337,7 @@ class AgentRuntime:
         try:
             provenance = AnalysisProvenance(
                 agent_version=AGENT_VERSION,
-                prompt_version=PROMPT_VERSION,
+                prompt_version=self.prompt_version,
                 provider=_safe_version(self.provider.provider_name),
                 provider_model=_safe_version(self.provider.model),
                 provider_api_version=_safe_version(
@@ -375,7 +377,7 @@ class AgentRuntime:
         failure_code: str | None = None
         raw: object = None
         try:
-            raw = self.provider.complete(stage, STAGE_PROMPTS[stage], payload)
+            raw = self.provider.complete(stage, self.stage_prompts[stage], payload)
         except Exception as exc:
             code = getattr(exc, "code", "MODEL_PROVIDER_UNAVAILABLE")
             if code not in RUNTIME_PROVIDER_ERROR_CODES:

@@ -107,8 +107,8 @@ def test_default_runtime_paths_point_to_bundled_and_generated_backend_assets() -
     settings = Settings()
 
     assert settings.database_path == backend_root / "var/gastromas.sqlite3"
-    assert settings.kg_dir == backend_root / "data/kg"
-    assert settings.index_dir == backend_root / "var/knowledge-index"
+    assert settings.kg_dir == backend_root / "data/chestmas"
+    assert settings.index_dir == backend_root / "var/chestmas-index"
     assert settings.speech_provider == "qwen3_asr"
     assert settings.speech_model == "Qwen/Qwen3-ASR-1.7B"
     assert settings.speech_model_revision is None

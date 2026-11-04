@@ -1,0 +1,1746 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "ChestMAS / cross-layer-reasoning",
+    "description": "Nexent M1–M4：病例输入、图谱映射查询、两阶段跨层推理和审查。S1–S5 由 Nexent 编排。",
+    "version": "1.0.0"
+  },
+  "servers": [
+    {
+      "url": "http://127.0.0.1:8001"
+    }
+  ],
+  "paths": {
+    "/api/v1/cross-layer-reasoning/infer-cross-layer": {
+      "post": {
+        "tags": [
+          "cross-layer-reasoning"
+        ],
+        "summary": "执行一次跨层推理",
+        "description": "同一个 Tool 先用 Evidence/Mechanism 调用，再用 Mechanism/Decision 调用。第二次继承第一阶段证据依赖。必须传入最新 revision、同一 kg_version；重试复用 request_id。修订 E→M 会使下游决策和审查失效。",
+        "operationId": "infer_cross_layer",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CrossLayerRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaseRun"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "无效 API Key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "版本、状态或幂等冲突",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "请求超出大小限制",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "输入校验失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "模型或上游响应无效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "依赖或鉴权未配置",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "NexentApiKey": []
+          }
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "ApiError": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code",
+            "description": "稳定错误码；不包含病例正文、服务密钥或内部异常。"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "code"
+        ],
+        "title": "ApiError"
+      },
+      "CaseRun": {
+        "properties": {
+          "run_id": {
+            "type": "string",
+            "title": "Run Id"
+          },
+          "case_id": {
+            "type": "string",
+            "title": "Case Id"
+          },
+          "round_number": {
+            "type": "integer",
+            "title": "Round Number"
+          },
+          "parent_run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Run Id"
+          },
+          "kg_version": {
+            "type": "string",
+            "title": "Kg Version"
+          },
+          "revision": {
+            "type": "integer",
+            "title": "Revision"
+          },
+          "case_text": {
+            "type": "string",
+            "title": "Case Text"
+          },
+          "observations": {
+            "items": {
+              "$ref": "#/components/schemas/Observation"
+            },
+            "type": "array",
+            "title": "Observations"
+          },
+          "mapped_evidence": {
+            "items": {
+              "$ref": "#/components/schemas/MappedEvidence"
+            },
+            "type": "array",
+            "title": "Mapped Evidence"
+          },
+          "unmapped_evidence_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Unmapped Evidence Ids"
+          },
+          "mechanism_stage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StageRecord"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "decision_stage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StageRecord"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "review": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReviewResult"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "title": "Updated At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "run_id",
+          "case_id",
+          "round_number",
+          "parent_run_id",
+          "kg_version",
+          "revision",
+          "case_text",
+          "observations",
+          "mapped_evidence",
+          "unmapped_evidence_ids",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "CaseRun"
+      },
+      "ContextEdge": {
+        "properties": {
+          "edge_id": {
+            "type": "string",
+            "title": "Edge Id"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source"
+          },
+          "target": {
+            "type": "string",
+            "title": "Target"
+          },
+          "relation": {
+            "type": "string",
+            "title": "Relation"
+          },
+          "weight": {
+            "type": "number",
+            "title": "Weight"
+          },
+          "source_references": {
+            "items": {
+              "$ref": "#/components/schemas/SourceReference"
+            },
+            "type": "array",
+            "title": "Source References"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "edge_id",
+          "source",
+          "target",
+          "relation",
+          "weight",
+          "source_references"
+        ],
+        "title": "ContextEdge"
+      },
+      "ContextNode": {
+        "properties": {
+          "node_id": {
+            "type": "string",
+            "title": "Node Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "layer": {
+            "type": "string",
+            "enum": [
+              "Evidence",
+              "Mechanism",
+              "Decision"
+            ],
+            "title": "Layer"
+          },
+          "type": {
+            "type": "string",
+            "title": "Type"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "node_id",
+          "name",
+          "layer",
+          "type"
+        ],
+        "title": "ContextNode"
+      },
+      "CrossLayerRequest": {
+        "properties": {
+          "source_layer": {
+            "type": "string",
+            "enum": [
+              "Evidence",
+              "Mechanism",
+              "Decision"
+            ],
+            "title": "Source Layer"
+          },
+          "target_layer": {
+            "type": "string",
+            "enum": [
+              "Evidence",
+              "Mechanism",
+              "Decision"
+            ],
+            "title": "Target Layer"
+          },
+          "run_id": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$",
+            "title": "Run Id"
+          },
+          "kg_version": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Kg Version"
+          },
+          "request_id": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$",
+            "title": "Request Id"
+          },
+          "expected_revision": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Expected Revision"
+          },
+          "feedback": {
+            "items": {
+              "type": "string",
+              "maxLength": 1000,
+              "minLength": 1
+            },
+            "type": "array",
+            "maxItems": 20,
+            "title": "Feedback"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "source_layer",
+          "target_layer",
+          "run_id",
+          "kg_version",
+          "request_id",
+          "expected_revision"
+        ],
+        "title": "CrossLayerRequest"
+      },
+      "ExpandRequest": {
+        "properties": {
+          "source_layer": {
+            "type": "string",
+            "enum": [
+              "Evidence",
+              "Mechanism",
+              "Decision"
+            ],
+            "title": "Source Layer"
+          },
+          "target_layer": {
+            "type": "string",
+            "enum": [
+              "Evidence",
+              "Mechanism",
+              "Decision"
+            ],
+            "title": "Target Layer"
+          },
+          "run_id": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$",
+            "title": "Run Id"
+          },
+          "kg_version": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Kg Version"
+          },
+          "limit": {
+            "type": "integer",
+            "maximum": 200.0,
+            "minimum": 1.0,
+            "title": "Limit",
+            "default": 100
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "source_layer",
+          "target_layer",
+          "run_id",
+          "kg_version"
+        ],
+        "title": "ExpandRequest"
+      },
+      "GraphContext": {
+        "properties": {
+          "run_id": {
+            "type": "string",
+            "title": "Run Id"
+          },
+          "revision": {
+            "type": "integer",
+            "title": "Revision"
+          },
+          "kg_version": {
+            "type": "string",
+            "title": "Kg Version"
+          },
+          "source_layer": {
+            "type": "string",
+            "enum": [
+              "Evidence",
+              "Mechanism",
+              "Decision"
+            ],
+            "title": "Source Layer"
+          },
+          "target_layer": {
+            "type": "string",
+            "enum": [
+              "Evidence",
+              "Mechanism",
+              "Decision"
+            ],
+            "title": "Target Layer"
+          },
+          "nodes": {
+            "items": {
+              "$ref": "#/components/schemas/ContextNode"
+            },
+            "type": "array",
+            "title": "Nodes"
+          },
+          "edges": {
+            "items": {
+              "$ref": "#/components/schemas/ContextEdge"
+            },
+            "type": "array",
+            "title": "Edges"
+          },
+          "paths": {
+            "items": {
+              "$ref": "#/components/schemas/SupportPath"
+            },
+            "type": "array",
+            "title": "Paths"
+          },
+          "retrieved_knowledge": {
+            "items": {
+              "$ref": "#/components/schemas/KnowledgePassage"
+            },
+            "type": "array",
+            "maxItems": 5,
+            "title": "Retrieved Knowledge"
+          },
+          "truncated": {
+            "type": "boolean",
+            "title": "Truncated",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "run_id",
+          "revision",
+          "kg_version",
+          "source_layer",
+          "target_layer",
+          "nodes",
+          "edges",
+          "paths"
+        ],
+        "title": "GraphContext"
+      },
+      "Hypothesis": {
+        "properties": {
+          "node_id": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Node Id"
+          },
+          "score": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Score"
+          },
+          "supporting_evidence_ids": {
+            "items": {
+              "type": "string",
+              "maxLength": 128,
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$"
+            },
+            "type": "array",
+            "maxItems": 80,
+            "title": "Supporting Evidence Ids"
+          },
+          "conflicting_evidence_ids": {
+            "items": {
+              "type": "string",
+              "maxLength": 128,
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$"
+            },
+            "type": "array",
+            "maxItems": 80,
+            "title": "Conflicting Evidence Ids"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Reason"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "type": {
+            "type": "string",
+            "title": "Type"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "inferred_hypothesis",
+              "candidate_decision"
+            ],
+            "title": "Status"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "node_id",
+          "score",
+          "supporting_evidence_ids",
+          "reason",
+          "name",
+          "type",
+          "status"
+        ],
+        "title": "Hypothesis"
+      },
+      "ImageFinding": {
+        "properties": {
+          "finding_id": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Finding Id"
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Text"
+          },
+          "polarity": {
+            "type": "string",
+            "enum": [
+              "positive",
+              "negative",
+              "uncertain"
+            ],
+            "title": "Polarity"
+          },
+          "confidence": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confidence"
+          },
+          "source_id": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Source Id"
+          },
+          "model_version": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Model Version"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "finding_id",
+          "text",
+          "polarity",
+          "source_id",
+          "model_version"
+        ],
+        "title": "ImageFinding"
+      },
+      "ImageInferenceRequest": {
+        "properties": {
+          "source_id": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Source Id"
+          },
+          "source_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 256,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Name"
+          },
+          "image_base64": {
+            "type": "string",
+            "maxLength": 11184812,
+            "minLength": 1,
+            "title": "Image Base64"
+          },
+          "mime_type": {
+            "type": "string",
+            "enum": [
+              "image/png",
+              "image/jpeg",
+              "image/webp"
+            ],
+            "title": "Mime Type"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "source_id",
+          "image_base64",
+          "mime_type"
+        ],
+        "title": "ImageInferenceRequest"
+      },
+      "ImageInferenceResult": {
+        "properties": {
+          "source_id": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Source Id"
+          },
+          "source_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 256,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Name"
+          },
+          "mime_type": {
+            "type": "string",
+            "enum": [
+              "image/png",
+              "image/jpeg",
+              "image/webp"
+            ],
+            "title": "Mime Type"
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Sha256"
+          },
+          "model": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Model"
+          },
+          "model_version": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Model Version"
+          },
+          "findings": {
+            "items": {
+              "$ref": "#/components/schemas/ImageFinding"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "title": "Findings"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "source_id",
+          "mime_type",
+          "sha256",
+          "model",
+          "model_version",
+          "findings"
+        ],
+        "title": "ImageInferenceResult"
+      },
+      "KnowledgePassage": {
+        "properties": {
+          "record_id": {
+            "type": "string",
+            "title": "Record Id"
+          },
+          "citation": {
+            "type": "string",
+            "title": "Citation"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "snippet": {
+            "type": "string",
+            "maxLength": 800,
+            "title": "Snippet"
+          },
+          "source_file": {
+            "type": "string",
+            "title": "Source File"
+          },
+          "chapter": {
+            "type": "string",
+            "title": "Chapter"
+          },
+          "page_start": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Page Start"
+          },
+          "page_end": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Page End"
+          },
+          "retrieval_score": {
+            "type": "number",
+            "title": "Retrieval Score"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "record_id",
+          "citation",
+          "title",
+          "snippet",
+          "source_file",
+          "chapter",
+          "page_start",
+          "page_end",
+          "retrieval_score"
+        ],
+        "title": "KnowledgePassage"
+      },
+      "MapEvidenceRequest": {
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$",
+            "title": "Request Id"
+          },
+          "case_id": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$",
+            "title": "Case Id"
+          },
+          "kg_version": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Kg Version"
+          },
+          "case_text": {
+            "type": "string",
+            "maxLength": 32000,
+            "minLength": 1,
+            "title": "Case Text"
+          },
+          "evidence": {
+            "items": {
+              "$ref": "#/components/schemas/Observation"
+            },
+            "type": "array",
+            "maxItems": 80,
+            "minItems": 1,
+            "title": "Evidence"
+          },
+          "parent_run_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128,
+                "minLength": 1,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Run Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "request_id",
+          "case_id",
+          "kg_version",
+          "case_text",
+          "evidence"
+        ],
+        "title": "MapEvidenceRequest"
+      },
+      "MappedEvidence": {
+        "properties": {
+          "evidence_id": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$",
+            "title": "Evidence Id"
+          },
+          "node_id": {
+            "type": "string",
+            "title": "Node Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "type": {
+            "type": "string",
+            "title": "Type"
+          },
+          "polarity": {
+            "type": "string",
+            "enum": [
+              "positive",
+              "negative",
+              "uncertain"
+            ],
+            "title": "Polarity"
+          },
+          "source_span": {
+            "type": "string",
+            "title": "Source Span"
+          },
+          "source_id": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$",
+            "title": "Source Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "evidence_id",
+          "node_id",
+          "name",
+          "type",
+          "polarity",
+          "source_span",
+          "source_id"
+        ],
+        "title": "MappedEvidence"
+      },
+      "MissingInfoResult": {
+        "properties": {
+          "run_id": {
+            "type": "string",
+            "title": "Run Id"
+          },
+          "revision": {
+            "type": "integer",
+            "title": "Revision"
+          },
+          "needs_more_info": {
+            "type": "boolean",
+            "title": "Needs More Info"
+          },
+          "needs_clinician_review": {
+            "type": "boolean",
+            "title": "Needs Clinician Review"
+          },
+          "items": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "purposes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Purposes"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "run_id",
+          "revision",
+          "needs_more_info",
+          "needs_clinician_review",
+          "items",
+          "purposes"
+        ],
+        "title": "MissingInfoResult"
+      },
+      "MutationRequest": {
+        "properties": {
+          "run_id": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$",
+            "title": "Run Id"
+          },
+          "kg_version": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Kg Version"
+          },
+          "request_id": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$",
+            "title": "Request Id"
+          },
+          "expected_revision": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Expected Revision"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "run_id",
+          "kg_version",
+          "request_id",
+          "expected_revision"
+        ],
+        "title": "MutationRequest"
+      },
+      "Observation": {
+        "properties": {
+          "evidence_id": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$",
+            "title": "Evidence Id"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "polarity": {
+            "type": "string",
+            "enum": [
+              "positive",
+              "negative",
+              "uncertain"
+            ],
+            "title": "Polarity"
+          },
+          "source_span": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Source Span"
+          },
+          "source_start": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Start"
+          },
+          "source_end": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source End"
+          },
+          "source_id": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$",
+            "title": "Source Id"
+          },
+          "source_type": {
+            "type": "string",
+            "enum": [
+              "text",
+              "image",
+              "patient_answer"
+            ],
+            "title": "Source Type",
+            "default": "text"
+          },
+          "page_number": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Page Number"
+          },
+          "model_version": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Version"
+          },
+          "source_sha256": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Sha256"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "evidence_id",
+          "name",
+          "polarity",
+          "source_span",
+          "source_id"
+        ],
+        "title": "Observation"
+      },
+      "ReviewResult": {
+        "properties": {
+          "can_conclude": {
+            "type": "boolean",
+            "title": "Can Conclude"
+          },
+          "flags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 50,
+            "title": "Flags"
+          },
+          "missing_info": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 50,
+            "title": "Missing Info"
+          },
+          "needs_clinician_review": {
+            "type": "boolean",
+            "title": "Needs Clinician Review",
+            "default": true
+          },
+          "checked_revision": {
+            "type": "integer",
+            "title": "Checked Revision"
+          },
+          "provider": {
+            "type": "string",
+            "title": "Provider"
+          },
+          "model": {
+            "type": "string",
+            "title": "Model"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "can_conclude",
+          "checked_revision",
+          "provider",
+          "model"
+        ],
+        "title": "ReviewResult"
+      },
+      "RunQuery": {
+        "properties": {
+          "run_id": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$",
+            "title": "Run Id"
+          },
+          "kg_version": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Kg Version"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "run_id",
+          "kg_version"
+        ],
+        "title": "RunQuery"
+      },
+      "SourceReference": {
+        "properties": {
+          "record_id": {
+            "type": "string",
+            "title": "Record Id"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "textbook",
+              "schema"
+            ],
+            "title": "Kind"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "source_file": {
+            "type": "string",
+            "title": "Source File",
+            "default": ""
+          },
+          "chapter": {
+            "type": "string",
+            "title": "Chapter",
+            "default": ""
+          },
+          "page_start": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Page Start"
+          },
+          "page_end": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Page End"
+          },
+          "resolved": {
+            "type": "boolean",
+            "title": "Resolved"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "record_id",
+          "kind",
+          "title",
+          "resolved"
+        ],
+        "title": "SourceReference"
+      },
+      "StageRecord": {
+        "properties": {
+          "source_layer": {
+            "type": "string",
+            "enum": [
+              "Evidence",
+              "Mechanism",
+              "Decision"
+            ],
+            "title": "Source Layer"
+          },
+          "target_layer": {
+            "type": "string",
+            "enum": [
+              "Evidence",
+              "Mechanism",
+              "Decision"
+            ],
+            "title": "Target Layer"
+          },
+          "input_revision": {
+            "type": "integer",
+            "title": "Input Revision"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "agents",
+              "kg_only"
+            ],
+            "title": "Mode"
+          },
+          "provider": {
+            "type": "string",
+            "title": "Provider"
+          },
+          "model": {
+            "type": "string",
+            "title": "Model"
+          },
+          "prompt_version": {
+            "type": "string",
+            "title": "Prompt Version",
+            "default": "chestmas-cross-layer-v1"
+          },
+          "index_version": {
+            "type": "string",
+            "title": "Index Version",
+            "default": ""
+          },
+          "retrieved_knowledge": {
+            "items": {
+              "$ref": "#/components/schemas/KnowledgePassage"
+            },
+            "type": "array",
+            "maxItems": 5,
+            "title": "Retrieved Knowledge"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/Hypothesis"
+            },
+            "type": "array",
+            "title": "Results"
+          },
+          "paths": {
+            "items": {
+              "$ref": "#/components/schemas/SupportPath"
+            },
+            "type": "array",
+            "title": "Paths"
+          },
+          "uncertainties": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Uncertainties"
+          },
+          "feedback": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Feedback"
+          },
+          "generated_at": {
+            "type": "string",
+            "title": "Generated At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "source_layer",
+          "target_layer",
+          "input_revision",
+          "mode",
+          "provider",
+          "model",
+          "results",
+          "paths",
+          "uncertainties",
+          "generated_at"
+        ],
+        "title": "StageRecord"
+      },
+      "SupportPath": {
+        "properties": {
+          "path_id": {
+            "type": "string",
+            "title": "Path Id"
+          },
+          "node_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Node Ids"
+          },
+          "edge_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Edge Ids"
+          },
+          "evidence_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Evidence Ids"
+          },
+          "effect": {
+            "type": "string",
+            "enum": [
+              "supports",
+              "opposes",
+              "uncertain"
+            ],
+            "title": "Effect"
+          },
+          "source_references": {
+            "items": {
+              "$ref": "#/components/schemas/SourceReference"
+            },
+            "type": "array",
+            "title": "Source References"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "path_id",
+          "node_ids",
+          "edge_ids",
+          "evidence_ids",
+          "effect",
+          "source_references"
+        ],
+        "title": "SupportPath"
+      },
+      "TextExtractionRequest": {
+        "properties": {
+          "source_id": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Source Id"
+          },
+          "source_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 256,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Name"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200000,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
+          },
+          "content_base64": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 11184812,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Content Base64"
+          },
+          "mime_type": {
+            "type": "string",
+            "enum": [
+              "text/plain",
+              "application/pdf"
+            ],
+            "title": "Mime Type",
+            "default": "text/plain"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "source_id"
+        ],
+        "title": "TextExtractionRequest"
+      },
+      "TextExtractionResult": {
+        "properties": {
+          "source_id": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Source Id"
+          },
+          "source_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 256,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Name"
+          },
+          "mime_type": {
+            "type": "string",
+            "enum": [
+              "text/plain",
+              "application/pdf"
+            ],
+            "title": "Mime Type"
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Sha256"
+          },
+          "byte_length": {
+            "type": "integer",
+            "maximum": 8388608.0,
+            "minimum": 1.0,
+            "title": "Byte Length"
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 200000,
+            "minLength": 1,
+            "title": "Text"
+          },
+          "page_count": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 100.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Page Count"
+          },
+          "segments": {
+            "items": {
+              "$ref": "#/components/schemas/TextSegment"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Segments"
+          },
+          "ocr_required_pages": {
+            "items": {
+              "type": "integer",
+              "maximum": 100.0,
+              "minimum": 1.0
+            },
+            "type": "array",
+            "maxItems": 100,
+            "title": "Ocr Required Pages"
+          },
+          "extractor": {
+            "type": "string",
+            "enum": [
+              "inline",
+              "utf8",
+              "pypdf"
+            ],
+            "title": "Extractor"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "source_id",
+          "mime_type",
+          "sha256",
+          "byte_length",
+          "text",
+          "segments",
+          "extractor"
+        ],
+        "title": "TextExtractionResult"
+      },
+      "TextSegment": {
+        "properties": {
+          "segment_id": {
+            "type": "string",
+            "maxLength": 180,
+            "minLength": 1,
+            "title": "Segment Id"
+          },
+          "source_id": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Source Id"
+          },
+          "page_number": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 100.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Page Number"
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 200000,
+            "title": "Text"
+          },
+          "start": {
+            "type": "integer",
+            "maximum": 200000.0,
+            "minimum": 0.0,
+            "title": "Start"
+          },
+          "end": {
+            "type": "integer",
+            "maximum": 200000.0,
+            "minimum": 0.0,
+            "title": "End"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "segment_id",
+          "source_id",
+          "text",
+          "start",
+          "end"
+        ],
+        "title": "TextSegment",
+        "description": "Offsets are Unicode characters in result.text, with an exclusive end."
+      },
+      "VerificationResult": {
+        "properties": {
+          "run_id": {
+            "type": "string",
+            "title": "Run Id"
+          },
+          "revision": {
+            "type": "integer",
+            "title": "Revision"
+          },
+          "kg_version": {
+            "type": "string",
+            "title": "Kg Version"
+          },
+          "structural_support_valid": {
+            "type": "boolean",
+            "title": "Structural Support Valid"
+          },
+          "sources_resolved": {
+            "type": "boolean",
+            "title": "Sources Resolved"
+          },
+          "clinical_correctness_verified": {
+            "type": "boolean",
+            "title": "Clinical Correctness Verified",
+            "default": false
+          },
+          "issues": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Issues"
+          },
+          "paths_checked": {
+            "type": "integer",
+            "title": "Paths Checked"
+          },
+          "schema_only_path_count": {
+            "type": "integer",
+            "title": "Schema Only Path Count"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "run_id",
+          "revision",
+          "kg_version",
+          "structural_support_valid",
+          "sources_resolved",
+          "issues",
+          "paths_checked",
+          "schema_only_path_count"
+        ],
+        "title": "VerificationResult"
+      }
+    },
+    "securitySchemes": {
+      "NexentApiKey": {
+        "type": "apiKey",
+        "description": "在 Nexent 自定义请求头配置；不要让模型生成或传递密钥。",
+        "in": "header",
+        "name": "X-API-Key"
+      }
+    }
+  }
+}

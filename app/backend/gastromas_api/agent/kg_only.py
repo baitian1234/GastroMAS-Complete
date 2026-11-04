@@ -39,6 +39,7 @@ _EVIDENCE_TYPES = {
     "RiskFactor",
     "LabFinding",
     "ExamFinding",
+    "RadiographicFinding",
     "PhysicalFinding",
     "PathologyFinding",
     "Course",

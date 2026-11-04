@@ -1,0 +1,348 @@
+{
+  "checked_at": "2026-11-04T08:57:03.571759+00:00",
+  "fastmcp_version": "2.14.7",
+  "python_version": "3.13.12",
+  "converter": "FastMCP.from_openapi(openapi_spec, client, name)",
+  "http_timeout_seconds": 120.0,
+  "service_mount_naming": "<service_name>_<operationId>",
+  "auth_header": "X-API-Key",
+  "auth_is_tool_argument": false,
+  "route_overrides": false,
+  "groups": [
+    {
+      "group": "case-data",
+      "service_name": "M1case_data",
+      "schema_file": "case-data.openapi.json",
+      "schema_sha256": "ae64fb25fc13313b439190ba127a2b56cc31c25f6f896edd148b1bb3937447f7",
+      "openapi_version": "3.1.0",
+      "tool_count": 2,
+      "tools": [
+        {
+          "operation_id": "extract_text",
+          "mounted_tool_name": "M1case_data_extract_text",
+          "input_fields": [
+            "content_base64",
+            "mime_type",
+            "source_id",
+            "source_name",
+            "text"
+          ],
+          "required_fields": [
+            "source_id"
+          ],
+          "input_schema_sha256": "53464b76a908e0b62d53a873c2544d0a0c98d26c775dad1bc0e6f3d919e1161a",
+          "body_flattened": true,
+          "schema_validated": true
+        },
+        {
+          "operation_id": "infer_images",
+          "mounted_tool_name": "M1case_data_infer_images",
+          "input_fields": [
+            "image_base64",
+            "mime_type",
+            "source_id",
+            "source_name"
+          ],
+          "required_fields": [
+            "image_base64",
+            "mime_type",
+            "source_id"
+          ],
+          "input_schema_sha256": "3b886a9bfd22c62aa0d08ca1f2ff048c8c7d061f6070d0c657bcda624f97affb",
+          "body_flattened": true,
+          "schema_validated": true
+        }
+      ],
+      "passed": true
+    },
+    {
+      "group": "graph-engine",
+      "service_name": "M2graph_engine",
+      "schema_file": "graph-engine.openapi.json",
+      "schema_sha256": "5128028cc4e324294b09518462c765ae06426fccf27a20facaf7b138064b4022",
+      "openapi_version": "3.1.0",
+      "tool_count": 2,
+      "tools": [
+        {
+          "operation_id": "expand_reasoning_paths",
+          "mounted_tool_name": "M2graph_engine_expand_reasoning_paths",
+          "input_fields": [
+            "kg_version",
+            "limit",
+            "run_id",
+            "source_layer",
+            "target_layer"
+          ],
+          "required_fields": [
+            "kg_version",
+            "run_id",
+            "source_layer",
+            "target_layer"
+          ],
+          "input_schema_sha256": "d421752ec009b91aaf355430166fde051988d75fc4956f40c981166921a11134",
+          "body_flattened": true,
+          "schema_validated": true
+        },
+        {
+          "operation_id": "map_evidence_nodes",
+          "mounted_tool_name": "M2graph_engine_map_evidence_nodes",
+          "input_fields": [
+            "case_id",
+            "case_text",
+            "evidence",
+            "kg_version",
+            "parent_run_id",
+            "request_id"
+          ],
+          "required_fields": [
+            "case_id",
+            "case_text",
+            "evidence",
+            "kg_version",
+            "request_id"
+          ],
+          "input_schema_sha256": "ade714d594f0888b86793a16ba5452f092cca1373457fade79dc5937fbee5800",
+          "body_flattened": true,
+          "schema_validated": true
+        }
+      ],
+      "passed": true
+    },
+    {
+      "group": "cross-layer-reasoning",
+      "service_name": "M4cross_layer_reasoning",
+      "schema_file": "cross-layer-reasoning.openapi.json",
+      "schema_sha256": "11954502cdce1b73938fc1c95418aaaebb94e60fc8ec6535b37f8bfa3a3ef07b",
+      "openapi_version": "3.1.0",
+      "tool_count": 1,
+      "tools": [
+        {
+          "operation_id": "infer_cross_layer",
+          "mounted_tool_name": "M4cross_layer_reasoning_infer_cross_layer",
+          "input_fields": [
+            "expected_revision",
+            "feedback",
+            "kg_version",
+            "request_id",
+            "run_id",
+            "source_layer",
+            "target_layer"
+          ],
+          "required_fields": [
+            "expected_revision",
+            "kg_version",
+            "request_id",
+            "run_id",
+            "source_layer",
+            "target_layer"
+          ],
+          "input_schema_sha256": "0f9ec9ce463d76e24c7b1b7607908a2309492f85f82f0eb7d8f893c169f0e7f5",
+          "body_flattened": true,
+          "schema_validated": true
+        }
+      ],
+      "passed": true
+    },
+    {
+      "group": "critic-verification",
+      "service_name": "M3critic_verification",
+      "schema_file": "critic-verification.openapi.json",
+      "schema_sha256": "71da069bdbffb09995848ba208431f2b4ccd6a59bc0430f18843fd286a71193b",
+      "openapi_version": "3.1.0",
+      "tool_count": 5,
+      "tools": [
+        {
+          "operation_id": "critic_review",
+          "mounted_tool_name": "M3critic_verification_critic_review",
+          "input_fields": [
+            "expected_revision",
+            "kg_version",
+            "request_id",
+            "run_id"
+          ],
+          "required_fields": [
+            "expected_revision",
+            "kg_version",
+            "request_id",
+            "run_id"
+          ],
+          "input_schema_sha256": "6140ad6ea7ed3982b2d3a1adc29cce771395e39240413c24607b6b3bee2e0fba",
+          "body_flattened": true,
+          "schema_validated": true
+        },
+        {
+          "operation_id": "get_case_run",
+          "mounted_tool_name": "M3critic_verification_get_case_run",
+          "input_fields": [
+            "kg_version",
+            "run_id"
+          ],
+          "required_fields": [
+            "kg_version",
+            "run_id"
+          ],
+          "input_schema_sha256": "029527d22f0d1362defcbb978843fe7e3501cc4e48395983784b3e904689df9e",
+          "body_flattened": true,
+          "schema_validated": true
+        },
+        {
+          "operation_id": "get_missing_info",
+          "mounted_tool_name": "M3critic_verification_get_missing_info",
+          "input_fields": [
+            "kg_version",
+            "run_id"
+          ],
+          "required_fields": [
+            "kg_version",
+            "run_id"
+          ],
+          "input_schema_sha256": "029527d22f0d1362defcbb978843fe7e3501cc4e48395983784b3e904689df9e",
+          "body_flattened": true,
+          "schema_validated": true
+        },
+        {
+          "operation_id": "need_more_info",
+          "mounted_tool_name": "M3critic_verification_need_more_info",
+          "input_fields": [
+            "kg_version",
+            "run_id"
+          ],
+          "required_fields": [
+            "kg_version",
+            "run_id"
+          ],
+          "input_schema_sha256": "029527d22f0d1362defcbb978843fe7e3501cc4e48395983784b3e904689df9e",
+          "body_flattened": true,
+          "schema_validated": true
+        },
+        {
+          "operation_id": "verify_support",
+          "mounted_tool_name": "M3critic_verification_verify_support",
+          "input_fields": [
+            "kg_version",
+            "run_id"
+          ],
+          "required_fields": [
+            "kg_version",
+            "run_id"
+          ],
+          "input_schema_sha256": "029527d22f0d1362defcbb978843fe7e3501cc4e48395983784b3e904689df9e",
+          "body_flattened": true,
+          "schema_validated": true
+        }
+      ],
+      "passed": true
+    }
+  ],
+  "live_api_checked": true,
+  "external_model_called": false,
+  "total_tools": 10,
+  "live_checks": {
+    "mode": "kg_only",
+    "endpoint_scope": "loopback",
+    "synthetic_case_id": "mcp-compat-23d0adbbff384cbb",
+    "kg_version": "chestmas-v1-c0e1e330a3ca8457",
+    "nodes": 195,
+    "edges": 388,
+    "documents": 2667,
+    "successful_revisions": [
+      1,
+      2,
+      3,
+      4
+    ],
+    "round_numbers": [
+      1,
+      2
+    ],
+    "mapped_observations": 4,
+    "negative_polarity_preserved": true,
+    "paths_by_layer": {
+      "Evidence_to_Mechanism": 17,
+      "Mechanism_to_Decision": 100
+    },
+    "paths_verified": 152,
+    "sources_resolved": true,
+    "clinical_correctness_verified": false,
+    "requires_clinician_review": true,
+    "missing_info_count": 0,
+    "followup_resets_stages": true,
+    "image_model_status": "IMAGE_MODEL_NOT_CONFIGURED",
+    "calls": [
+      {
+        "operation": "extract_text",
+        "passed": true
+      },
+      {
+        "operation": "map_evidence_nodes",
+        "passed": true
+      },
+      {
+        "operation": "infer_cross_layer",
+        "expected_error": "STAGE_ORDER_INVALID",
+        "passed": true
+      },
+      {
+        "operation": "expand_reasoning_paths",
+        "passed": true
+      },
+      {
+        "operation": "infer_cross_layer",
+        "passed": true
+      },
+      {
+        "operation": "infer_cross_layer",
+        "passed": true
+      },
+      {
+        "operation": "infer_cross_layer",
+        "expected_error": "REVISION_CONFLICT",
+        "passed": true
+      },
+      {
+        "operation": "expand_reasoning_paths",
+        "passed": true
+      },
+      {
+        "operation": "infer_cross_layer",
+        "passed": true
+      },
+      {
+        "operation": "critic_review",
+        "passed": true
+      },
+      {
+        "operation": "verify_support",
+        "passed": true
+      },
+      {
+        "operation": "get_case_run",
+        "passed": true
+      },
+      {
+        "operation": "need_more_info",
+        "passed": true
+      },
+      {
+        "operation": "get_missing_info",
+        "passed": true
+      },
+      {
+        "operation": "map_evidence_nodes",
+        "passed": true
+      },
+      {
+        "operation": "get_case_run",
+        "expected_error": "KG_VERSION_MISMATCH",
+        "passed": true
+      },
+      {
+        "operation": "infer_images",
+        "expected_error": "IMAGE_MODEL_NOT_CONFIGURED",
+        "passed": true
+      }
+    ],
+    "passed": true
+  },
+  "passed": true
+}
