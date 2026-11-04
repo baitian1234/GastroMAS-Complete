@@ -5,6 +5,11 @@
 原 Web API 仍使用 `gastromas_api.main:app`。四组 API、MCP 格式和本地测试见
 [接入说明](../../docs/nexent/README.md)。
 
+本机已完成 DeepSeek Flash `low` 思考档位与 Qwen ASR 真实合成数据测试。
+语音私有配置当前选择 `GASTROMAS_DASHSCOPE_MODEL=qwen-audio-3.0-asr-flash`，
+适配器自动使用同一允许主机下的 DashScope 原生 ASR 接口；旧 `qwen3-asr-flash` 系列继续使用 OpenAI 兼容协议。
+原生模型上下文按官方限制使用前 400 个字符。密钥仅在 Git 忽略的私有配置中。
+
 FastAPI 后端提供患者 EMR、Critical Agent 补问闸门，以及异步 Diagnosis Agent
 （默认复用现有四阶段 `AgentRuntime`）通道。
 

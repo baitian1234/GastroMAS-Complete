@@ -30,6 +30,7 @@ from pydantic import (
 )
 
 from .config import (
+    DASHSCOPE_ASR_MODEL_PATTERN,
     DEFAULT_DASHSCOPE_BASE_URL,
     DEFAULT_DASHSCOPE_HOST,
     DEFAULT_DASHSCOPE_MODEL,
@@ -100,9 +101,7 @@ _MIME_FORMATS: dict[str, AudioFormat] = {
     "audio/x-wav": "wav",
 }
 _LANGUAGE_PATTERN = re.compile(r"[A-Za-z]{2,8}(?:-[A-Za-z0-9]{2,8})*")
-_DASHSCOPE_MODEL_PATTERN = re.compile(
-    r"qwen3-asr-flash(?:-[0-9]{4}-[0-9]{2}-[0-9]{2})?"
-)
+_DASHSCOPE_MODEL_PATTERN = re.compile(DASHSCOPE_ASR_MODEL_PATTERN)
 
 
 class SpeechToTextError(RuntimeError):
@@ -297,7 +296,16 @@ class DashScopeQwenSpeechProvider:
             raise SpeechToTextError(SPEECH_PROVIDER_NOT_CONFIGURED) from None
 
         self._api_key = api_key
-        self._endpoint_url = f"{normalized_url}/chat/completions"
+        self._native_asr = model == "qwen-audio-3.0-asr-flash"
+        if self._native_asr:
+            origin = normalized_url
+            for suffix in ("/compatible-mode/v1", "/api/v1"):
+                if origin.endswith(suffix):
+                    origin = origin[:-len(suffix)]
+                    break
+            self._endpoint_url = f"{origin}/api/v1/services/aigc/multimodal-generation/generation"
+        else:
+            self._endpoint_url = f"{normalized_url}/chat/completions"
         self._safe_host = safe_host
         self.model = model
         self.medical_context = medical_context.strip()
@@ -326,7 +334,7 @@ class DashScopeQwenSpeechProvider:
         language: str = "zh",
         duration_seconds: float | None = None,
     ) -> TranscriptionResult:
-        validate_audio_upload(audio, mime_type, max_bytes=self.max_audio_bytes)
+        audio_format = validate_audio_upload(audio, mime_type, max_bytes=self.max_audio_bytes)
         supplied_duration = validate_audio_duration(
             duration_seconds,
             max_duration_seconds=self.max_duration_seconds,
@@ -361,6 +369,18 @@ class DashScopeQwenSpeechProvider:
             "Authorization": f"Bearer {self._api_key.get_secret_value()}",
             "Content-Type": "application/json",
         }
+        if self._native_asr:
+            request_payload = {
+                "model": self.model,
+                "input": {
+                    "messages": [
+                        {"role": "user", "content": [{"type": "input_text", "text": self.medical_context[:400]}]},
+                        {"role": "user", "content": [{"type": "input_audio", "input_audio": {"data": audio_uri}}]},
+                    ]
+                },
+                "parameters": {"format": audio_format, "language_hints": [requested_language]},
+            }
+            headers["X-DashScope-SSE"] = "disable"
         last_code = SPEECH_TRANSCRIPTION_FAILED
         client_failed = False
         try:
@@ -457,12 +477,20 @@ class DashScopeQwenSpeechProvider:
             raise SpeechToTextError(SPEECH_TRANSCRIPTION_FAILED)
         try:
             wire = json.loads(content.decode("utf-8"))
-            choices = wire["choices"]
-            choice = choices[0]
-            if choice.get("finish_reason", "stop") != "stop":
-                raise ValueError("incomplete response")
-            message = choice["message"]
-            text = message["content"]
+            if self._native_asr:
+                output = wire["output"]
+                text = output["text"]
+                sentence = output.get("sentence", {})
+                if not isinstance(sentence, dict) or sentence.get("sentence_end", True) is not True:
+                    raise ValueError("incomplete native response")
+                message = {}
+            else:
+                choices = wire["choices"]
+                choice = choices[0]
+                if choice.get("finish_reason", "stop") != "stop":
+                    raise ValueError("incomplete response")
+                message = choice["message"]
+                text = message["content"]
         except (KeyError, IndexError, TypeError, ValueError, UnicodeError):
             raise SpeechToTextError(SPEECH_TRANSCRIPTION_FAILED) from None
         if type(text) is not str or "\x00" in text:

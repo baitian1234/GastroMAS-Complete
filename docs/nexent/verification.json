@@ -1,18 +1,17 @@
 {
   "verified_date": "2026-11-04",
-  "implementation_commit": "30d8c51",
   "integrated_branch": "feat/voice-agent-flow",
   "backend_tests": {
-    "passed": 1096,
-    "skipped": 2,
+    "passed": 1104,
+    "skipped": 0,
     "failed": 0,
-    "skip_reason": "Two existing speech tests require optional av package",
+    "skip_reason": null,
     "command": ".venv/bin/python -m pytest -q -rs",
-    "duration_seconds": 26.46
+    "duration_seconds": 29.12
   },
   "runtime": {
     "base_url": "http://127.0.0.1:8001",
-    "mode": "kg_only",
+    "mode": "agents",
     "kg_version": "chestmas-v1-c0e1e330a3ca8457",
     "nodes": 195,
     "edges": 388,
@@ -23,7 +22,11 @@
       "communities": 12
     },
     "default_legacy_app_runtime_smoke": true,
-    "live_openapi_matches_exports": true
+    "live_openapi_matches_exports": true,
+    "llm_model": "deepseek-flash",
+    "thinking": "enabled",
+    "reasoning_effort": "low",
+    "web_readiness_chestmas_passed": true
   },
   "apifox": {
     "desktop_installed_version": "2.8.53",
@@ -32,7 +35,18 @@
     "assertions": 39,
     "failed_assertions": 0,
     "receipt": "apifox-test-result.json",
-    "gui_automation_verified": false
+    "gui_automation_verified": false,
+    "original_offline_contract_run": true,
+    "live_llm": {
+      "http_requests": 20,
+      "assertions": 42,
+      "failed_assertions": 0
+    },
+    "live_speech": {
+      "http_requests": 3,
+      "assertions": 7,
+      "failed_assertions": 0
+    }
   },
   "nexent": {
     "deployed_platform_version": "2.6.1",
@@ -47,12 +61,26 @@
     "changed": 0
   },
   "real_model_validation": {
-    "llm_called": false,
+    "llm_called": true,
+    "llm_model": "deepseek-flash",
+    "thinking_effort": "low",
+    "llm_receipt": "deepseek-flash-low-test-result.json",
+    "speech_called": true,
+    "speech_model": "qwen-audio-3.0-asr-flash",
+    "speech_receipt": "qwen-asr-test-result.json",
     "image_model_configured": false,
     "clinical_correctness_evaluated": false
   },
   "dependencies": {
     "pip_check": "passed",
     "compileall": "passed"
+  },
+  "initial_implementation_commit": "30d8c51",
+  "live_model_fixes_base_commit": "f4514eb",
+  "verified_source_sha256": {
+    "app/backend/gastromas_api/config.py": "fb5142bd334069cee47c2fa4276759508f4090e49352d55f2a229777c6a66adc",
+    "app/backend/gastromas_api/inference/engine.py": "bf5c4f881127df5426b0b361cc67e26f6ea9e420b1cc866f3b487e4e9f08a3e7",
+    "app/backend/gastromas_api/main.py": "c9265c8c1665b71999f1cce069e3773661ab61df783d3fdf477967bbc85b2a5b",
+    "app/backend/gastromas_api/speech.py": "82dc196bf8d81a74a2472810fbe6b13727ee7e81013e4e2ef3c1bea079274a28"
   }
 }

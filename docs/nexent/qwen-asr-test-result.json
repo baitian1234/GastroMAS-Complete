@@ -1,0 +1,67 @@
+{
+  "checked_at": "2026-11-04T13:52:37.188650+00:00",
+  "status": "passed",
+  "provider": "dashscope-qwen",
+  "model": "qwen-audio-3.0-asr-flash",
+  "protocol": "DashScope native ASR HTTP",
+  "endpoint": "https://dashscope.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation",
+  "credential_source": "existing private app/backend/.env; reused without changing the ASR key",
+  "synthetic_audio": {
+    "sample_rate": 16000,
+    "channels": 1,
+    "sample_width": 2,
+    "duration_seconds": 4.242,
+    "source": "synthetic macOS Tingting voice",
+    "expected_text": "我咳嗽两天，今天有点发热，没有胸痛。",
+    "sha256": "b0ecd8eab09e6e8e2a191d8680f8bb58270a14dc29f34538742b1005c2bca2cc"
+  },
+  "direct_api": {
+    "http_status": 200,
+    "latency_seconds": 0.676,
+    "transcript": "我咳嗽两天，今天有点发热，没有胸痛。",
+    "normalized_text_matches": true
+  },
+  "application_api": {
+    "route": "POST /api/v1/patient/cases/{case_id}/speech/transcriptions",
+    "http_status": 200,
+    "latency_seconds": 1.876,
+    "transcript_matches_synthetic_script": true,
+    "isolation": "separate synthetic patient database"
+  },
+  "apifox": {
+    "cli_version": "2.2.12",
+    "requests": 3,
+    "steps_passed": 3,
+    "assertions": 7,
+    "failed_assertions": 0,
+    "exit_code": 0,
+    "total_duration_seconds": 2.09
+  },
+  "prior_configuration_checks": [
+    {
+      "model": "qwen3-asr-flash-2026-02-10",
+      "protocol": "OpenAI compatible",
+      "http_status": 404
+    },
+    {
+      "model": "qwen3-asr-flash",
+      "protocol": "OpenAI compatible",
+      "http_status": 400,
+      "error_code": "invalid_parameter_error"
+    }
+  ],
+  "changes": [
+    "Added native protocol support for the ASR model actually available to the existing account; preserved legacy Qwen3 protocol.",
+    "Updated private ASR model selection after successful live verification.",
+    "Removed digestive-only fixed cardinality/probe from Web readiness; compare loaded KG and index and execute a domain-appropriate probe.",
+    "Installed existing locked optional av18.1.0 dependency so browser audio decoding tests run."
+  ],
+  "regression": {
+    "passed": 1104,
+    "failed": 0,
+    "skipped": 0,
+    "duration_seconds": 29.12
+  },
+  "scope": "One synthetic Chinese utterance verifies connectivity and exact transcription; not an ASR accuracy benchmark.",
+  "official_reference": "https://help.aliyun.com/en/model-studio/qwen-audio-asr-http-api"
+}

@@ -70,9 +70,18 @@ export INFERENCE_MODE=kg_only
 export INFERENCE_MODE=agents
 export GASTROMAS_EXTERNAL_LLM_ENABLED=true
 export DEEPSEEK_API_KEY='由部署环境注入'
+export GASTROMAS_LLM_MODEL=deepseek-flash
+export GASTROMAS_LLM_THINKING=enabled
+export GASTROMAS_LLM_REASONING_EFFORT=low
+export GASTROMAS_LLM_SEND_THINKING=true
+export GASTROMAS_LLM_SEND_REASONING_EFFORT=true
 ```
 
 模型不自动降级；配置缺失会明确失败。新 API 的模型调用期限最多 90 秒，为 Nexent 的 120 秒 HTTP 超时留余量。`kg_only` 只给图谱关联候选，审查始终保留 `needs_clinician_review=true`，不会宣称已形成医学诊断。
+
+2026-11-04 已追加真实连接验证：[DeepSeek Flash / low 测试记录](deepseek-flash-low-test-result.json)。当前本机私有配置运行 `agents`，三阶段真实模型调用通过 Apifox 的 20 请求、42 断言；原始离线验收记录仍保留。跨层提示词 v2 明确列出有正向支持的可选节点及每个节点允许引用的证据，输出校验保持不变。
+
+原 Web 后端的语音接口也已使用原项目 DashScope 凭据验证：[Qwen ASR 测试记录](qwen-asr-test-result.json)。当前本机配置选择 `qwen-audio-3.0-asr-flash` 原生 ASR 协议，旧 Qwen3 兼容协议仍可按模型选择。原 Web 启动检查根据加载的图谱与索引进行核对，不再写死消化科数量和检索词。此语音接口属于原应用，不新增到上述 10 个 Nexent Tool。
 
 ## API 与状态约定
 

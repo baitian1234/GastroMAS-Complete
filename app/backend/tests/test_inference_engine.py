@@ -563,3 +563,71 @@ def test_claim_uses_the_actual_claimed_snapshot_not_an_earlier_read(
     assert result.revision == 4
     assert result.mechanism_stage.results == []
     assert result.decision_stage.results == []
+
+
+def test_model_candidate_view_excludes_targets_without_positive_support(engine):
+    class EnumeratingProvider:
+        provider_name = "candidate-enumerator"
+        model = "synthetic-model"
+
+        def complete_typed(self, **kwargs):
+            payload = kwargs["payload"]
+            choices = payload.get("candidate_constraints", payload["context"]["nodes"])
+            results = []
+            for node in choices:
+                paths = [
+                    p
+                    for p in payload["context"]["paths"]
+                    if p["node_ids"][-1] == node["node_id"]
+                ]
+                results.append(
+                    {
+                        "node_id": node["node_id"],
+                        "score": 0.1,
+                        "supporting_evidence_ids": sorted(
+                            {
+                                eid
+                                for p in paths
+                                if p["effect"] == "supports"
+                                for eid in p["evidence_ids"]
+                            }
+                        ),
+                        "conflicting_evidence_ids": sorted(
+                            {
+                                eid
+                                for p in paths
+                                if p["effect"] == "opposes"
+                                for eid in p["evidence_ids"]
+                            }
+                        ),
+                        "reason": "Enumerated a supplied candidate.",
+                    }
+                )
+            return {"results": results, "uncertainties": []}
+
+    engine.mode = "agents"
+    engine.provider = EnumeratingProvider()
+    run = engine.map_evidence(
+        mapping(
+            case_text="无发热。",
+            evidence=[
+                {
+                    "evidence_id": "obs-fever",
+                    "name": "fever",
+                    "source_span": "无发热",
+                    "source_id": "text-1",
+                    "polarity": "negative",
+                }
+            ],
+        )
+    )
+    context = engine.expand(
+        ExpandRequest(
+            **query(run).model_dump(), source_layer="Evidence", target_layer="Mechanism"
+        )
+    )
+    assert [n.node_id for n in context.nodes] == ["m_air"]
+    assert all(p.effect == "opposes" for p in context.paths)
+    result = step(engine, run, "Evidence", "Mechanism")
+    assert result.mechanism_stage.results == []
+    assert result.mechanism_stage.uncertainties

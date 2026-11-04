@@ -145,12 +145,7 @@ from .contracts import Answer
 from .contracts import PatientAnalysisJobView, PatientCaseView
 
 
-EXPECTED_KG_COUNTS = (348, 1599, 2591)
-EXPECTED_INDEX_COUNTS = {
-    "text_units": 2591,
-    "entities": 348,
-    "communities": 37,
-}
+EXPECTED_INDEX_COLLECTIONS = frozenset({"text_units", "entities", "communities"})
 
 
 class ProblemCORSMiddleware(CORSMiddleware):
@@ -389,14 +384,27 @@ def _runtime_integrity_problem(
     bundle: RuntimeBundle,
 ) -> str | None:
     graph = bundle.graph
-    if (
+    graph_counts = (
         len(graph.nodes),
         len(graph.edges),
         graph.document_count,
-    ) != EXPECTED_KG_COUNTS:
+    )
+    if any(type(value) is not int or value <= 0 for value in graph_counts):
         return "KG_UNAVAILABLE"
+    # Loaders already verify hashes and manifest cardinality. Probe the loaded
+    # knowledge domain rather than assuming one fixed digestive snapshot.
+    names = []
+    if isinstance(graph.nodes, dict):
+        for node in graph.nodes.values():
+            if (isinstance(node, dict) and node.get("layer") == "Evidence"
+                and node.get("type") != "NegativeSymptom"
+                and isinstance(node.get("name"), str) and node["name"]):
+                names.append(node["name"])
+            if len(names) >= 20:
+                break
+    probe_text = "。".join(names) or "knowledge readiness probe"
     try:
-        graph_probe = graph.score_paths("呕血 黑便 晕厥")
+        graph_probe = graph.score_paths(probe_text)
     except Exception:
         return "KG_UNAVAILABLE"
     if not isinstance(graph_probe, dict) or any(
@@ -405,17 +413,23 @@ def _runtime_integrity_problem(
     ):
         return "KG_UNAVAILABLE"
     index = bundle.index
-    if index.manifest.counts != EXPECTED_INDEX_COUNTS:
+    counts = index.manifest.counts
+    if (
+        set(counts) != EXPECTED_INDEX_COLLECTIONS
+        or any(type(value) is not int or value <= 0 for value in counts.values())
+        or counts["entities"] != len(graph.nodes)
+        or counts["text_units"] != graph.document_count
+    ):
         return "RAG_UNAVAILABLE"
     try:
         probe = index.search(
-            "呕血 黑便 晕厥",
+            probe_text,
             {"text_units": 1, "entities": 1, "communities": 1},
         )
     except Exception:
         return "RAG_UNAVAILABLE"
-    if set(probe) != set(EXPECTED_INDEX_COUNTS) or any(
-        not probe[name] for name in EXPECTED_INDEX_COUNTS
+    if set(probe) != EXPECTED_INDEX_COLLECTIONS or any(
+        not probe[name] for name in EXPECTED_INDEX_COLLECTIONS
     ):
         return "RAG_UNAVAILABLE"
     selected = bundle.runtime

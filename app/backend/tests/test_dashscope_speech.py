@@ -278,3 +278,42 @@ def test_application_factory_selects_dashscope_or_fails_closed_without_key() -> 
         _speech_provider(missing),
         speech_module.DisabledSpeechToTextProvider,
     )
+
+
+def test_current_qwen_audio_model_uses_native_protocol_and_parses_transcript():
+    captured = {}
+
+    def handler(request):
+        captured['url'] = str(request.url)
+        captured['payload'] = json.loads(request.content)
+        captured['streaming'] = request.headers.get('X-DashScope-SSE')
+        return httpx.Response(200, json={
+            'output': {'text': '咳嗽两天，没有胸痛。', 'sentence': {'sentence_end': True}},
+            'usage': {'duration': 4},
+        })
+
+    settings = Settings(speech_provider='dashscope_qwen', dashscope_model='qwen-audio-3.0-asr-flash')
+    provider = provider_type()(api_key=SecretStr(TEST_KEY), model=settings.dashscope_model,
+                               medical_context='咳嗽、发热、胸痛', transport=httpx.MockTransport(handler))
+    result = provider.transcribe(WAV_AUDIO, mime_type='audio/wav', language='zh-CN', duration_seconds=4.2)
+    assert result.text == '咳嗽两天，没有胸痛。'
+    assert result.model == 'qwen-audio-3.0-asr-flash'
+    assert result.duration_seconds == 4.2
+    assert captured['url'] == 'https://dashscope.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation'
+    assert captured['streaming'] == 'disable'
+    assert captured['payload']['parameters'] == {'format': 'wav', 'language_hints': ['zh']}
+    messages = captured['payload']['input']['messages']
+    assert messages[0]['content'] == [{'type': 'input_text', 'text': '咳嗽、发热、胸痛'}]
+    assert base64.b64decode(messages[-1]['content'][0]['input_audio']['data'].split(',',1)[1]) == WAV_AUDIO
+    assert 'messages' not in captured['payload']
+
+
+@pytest.mark.parametrize('output, expected_code', [
+    ({'text': '', 'sentence': {'sentence_end': True}}, SPEECH_NO_SPEECH),
+    ({'text': 'not complete', 'sentence': {'sentence_end': False}}, SPEECH_TRANSCRIPTION_FAILED),
+    ({'text': 42}, SPEECH_TRANSCRIPTION_FAILED),
+])
+def test_native_qwen_rejects_empty_partial_or_malformed_results(output, expected_code):
+    provider = provider_type()(api_key=SecretStr(TEST_KEY), model='qwen-audio-3.0-asr-flash',
+        max_attempts=1, transport=httpx.MockTransport(lambda request:httpx.Response(200,json={'output':output})))
+    assert_speech_error(expected_code,lambda:provider.transcribe(WAV_AUDIO,mime_type='audio/wav'))

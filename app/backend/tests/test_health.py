@@ -15,6 +15,26 @@ BACKEND_ROOT = Path(__file__).resolve().parents[1]
 ORIGIN = "https://clinic.example"
 
 
+def test_web_application_ready_with_real_chestmas_snapshot(tmp_path: Path) -> None:
+    kg_dir=BACKEND_ROOT / "data/chestmas"
+    index_dir=tmp_path / "chest-index"
+    KnowledgeIndex.build(kg_dir,index_dir)
+    settings=Settings(agent_mode="kg_only",critical_agent_mode="disabled",speech_provider="disabled",
+        kg_dir=kg_dir,index_dir=index_dir,database_path=tmp_path/"chest.sqlite3",
+        session_hmac_secret=SecretStr("s"*64),doctor_access_code=SecretStr("doctor-access-code-strong"))
+    with TestClient(create_app(settings)) as client:
+        response=client.get("/api/v1/health/ready")
+        assert response.status_code==200,response.text
+        assert response.json()['kg']['nodes']==195
+        assert response.json()['kg']['edges']==388
+        assert response.json()['kg']['documents']==2667
+        assert response.json()['index']['communities']==12
+        client.app.state.context.runtime_bundle.index.manifest.counts['entities']-=1
+        mismatch=client.get("/api/v1/health/ready")
+        assert mismatch.status_code==503
+        assert mismatch.json()['error']['code']=='RAG_UNAVAILABLE'
+
+
 @pytest.fixture(scope="module")
 def real_index_dir(tmp_path_factory: pytest.TempPathFactory) -> Path:
     destination = tmp_path_factory.mktemp("api-real-index") / "knowledge-index"

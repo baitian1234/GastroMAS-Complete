@@ -26,6 +26,7 @@ DEFAULT_DASHSCOPE_BASE_URL = (
     "https://dashscope.aliyuncs.com/compatible-mode/v1"
 )
 DEFAULT_DASHSCOPE_MODEL = "qwen3-asr-flash-2026-02-10"
+DASHSCOPE_ASR_MODEL_PATTERN = r"^(?:qwen3-asr-flash(?:-[0-9]{4}-[0-9]{2}-[0-9]{2})?|qwen-audio-3\.0-asr-flash)$"
 BACKEND_ROOT = Path(__file__).resolve().parent.parent
 _INTEGER_TEXT = re.compile(r"[+-]?\d+")
 _COOKIE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}\Z")
@@ -325,7 +326,7 @@ class Settings(BaseModel):
     dashscope_allowed_hosts: tuple[str, ...] = (DEFAULT_DASHSCOPE_HOST,)
     dashscope_model: str = Field(
         default=DEFAULT_DASHSCOPE_MODEL,
-        pattern=r"qwen3-asr-flash(?:-[0-9]{4}-[0-9]{2}-[0-9]{2})?",
+        pattern=DASHSCOPE_ASR_MODEL_PATTERN,
     )
     dashscope_timeout_seconds: float = Field(
         default=30.0,

@@ -1,0 +1,192 @@
+{
+  "checked_at": "2026-11-04T13:21:50.871785+00:00",
+  "status": "passed",
+  "model": "deepseek-flash",
+  "model_display_name": "DeepSeek-V4.1-Flash",
+  "thinking": {
+    "type": "enabled"
+  },
+  "reasoning_effort": "low",
+  "provider_request_parameters_verified": true,
+  "mode": "agents",
+  "synthetic_cases_only": true,
+  "connectivity": {
+    "checked_at": "2026-11-04T13:04:56.812320+00:00",
+    "requested_model": "deepseek-flash",
+    "thinking": {
+      "type": "enabled"
+    },
+    "reasoning_effort": "low",
+    "http_status": 200,
+    "latency_seconds": 1.238,
+    "returned_model": "deepseek-flash",
+    "finish_reason": "stop",
+    "usage": {
+      "prompt_tokens": 74,
+      "completion_tokens": 32,
+      "total_tokens": 106,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 26
+      },
+      "prompt_cache_hit_tokens": 0,
+      "prompt_cache_miss_tokens": 74
+    },
+    "valid_json_output": true
+  },
+  "apifox": {
+    "cli_version": "2.2.12",
+    "http_requests": 20,
+    "steps_passed": 20,
+    "assertions": 42,
+    "failed_assertions": 0,
+    "exit_code": 0,
+    "total_duration": "1m 8.62s",
+    "steps": [
+      {
+        "name": "01 readiness / ChestMAS snapshot",
+        "http_status": 200,
+        "seconds": 0.021
+      },
+      {
+        "name": "02 M1 extract_text",
+        "http_status": 200,
+        "seconds": 0.005
+      },
+      {
+        "name": "03 M2 map_evidence_nodes",
+        "http_status": 200,
+        "seconds": 0.071
+      },
+      {
+        "name": "04 M4 rejects out of order",
+        "http_status": 409,
+        "seconds": 0.003
+      },
+      {
+        "name": "05 M2 query E-M",
+        "http_status": 200,
+        "seconds": 0.004
+      },
+      {
+        "name": "06 M4 E-M",
+        "http_status": 200,
+        "seconds": 18.02
+      },
+      {
+        "name": "07 safe retry",
+        "http_status": 200,
+        "seconds": 0.002
+      },
+      {
+        "name": "08 stale update rejected",
+        "http_status": 409,
+        "seconds": 0.003
+      },
+      {
+        "name": "09 M2 query M-D",
+        "http_status": 200,
+        "seconds": 0.005
+      },
+      {
+        "name": "10 M4 M-D",
+        "http_status": 200,
+        "seconds": 35.58
+      },
+      {
+        "name": "11 M3 critic_review",
+        "http_status": 200,
+        "seconds": 14.44
+      },
+      {
+        "name": "12 M3 verify_support",
+        "http_status": 200,
+        "seconds": 0.01
+      },
+      {
+        "name": "13 M3 get_case_run",
+        "http_status": 200,
+        "seconds": 0.011
+      },
+      {
+        "name": "14 M3 need-more-info",
+        "http_status": 200,
+        "seconds": 0.006
+      },
+      {
+        "name": "15 M3 get-missing-info",
+        "http_status": 200,
+        "seconds": 0.005
+      },
+      {
+        "name": "16 follow-up creates a fresh round",
+        "http_status": 200,
+        "seconds": 0.014
+      },
+      {
+        "name": "17 wrong KG version",
+        "http_status": 409,
+        "seconds": 0.003
+      },
+      {
+        "name": "18 unauthorized",
+        "http_status": 401,
+        "seconds": 0.002
+      },
+      {
+        "name": "19 M1 image provider not configured",
+        "http_status": 503,
+        "seconds": 0.003
+      },
+      {
+        "name": "20 cropped negation rejected",
+        "http_status": 422,
+        "seconds": 0.004
+      }
+    ]
+  },
+  "stages": {
+    "mechanism": {
+      "model": "deepseek-flash",
+      "mode": "agents",
+      "prompt_version": "chestmas-cross-layer-v2",
+      "results": 7
+    },
+    "decision": {
+      "model": "deepseek-flash",
+      "mode": "agents",
+      "prompt_version": "chestmas-cross-layer-v2",
+      "results": 22
+    },
+    "critic": {
+      "model": "deepseek-flash",
+      "can_conclude": false,
+      "missing_info_count": 8,
+      "needs_clinician_review": true
+    }
+  },
+  "revision": 4,
+  "kg_version": "chestmas-v1-c0e1e330a3ca8457",
+  "backend_regression": {
+    "passed": 1097,
+    "skipped": 2,
+    "failed": 0,
+    "skip_reason": "existing optional av speech dependency missing"
+  },
+  "initial_attempt": {
+    "status": "failed",
+    "cause": "The model returned an opposition-only target with no positive supporting references; the existing MODEL_SUPPORT_INVALID check correctly rejected it."
+  },
+  "fix": "Expose only positively supported candidate IDs and per-candidate allowed evidence references to the model; retain full opposing context and unchanged output validation.",
+  "credentials": {
+    "config_file": "app/backend/var/inference-local.env.json",
+    "file_mode": "0600",
+    "git_ignored": true,
+    "secret_in_report": false
+  },
+  "image_model_configured": false,
+  "clinical_accuracy_evaluated": false,
+  "official_reference": "https://api-docs.deepseek.com/guides/thinking_mode/"
+}
