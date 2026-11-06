@@ -1,0 +1,9 @@
+[
+  {
+    "case_id": "case_demo_001",
+    "study_id": "CXR145",
+    "frontal_image_id": "CXR145_IM-0290-1001.png",
+    "lateral_image_id": "CXR145_IM-0290-2001.png",
+    "indication": "dyspnea"
+  }
+]
